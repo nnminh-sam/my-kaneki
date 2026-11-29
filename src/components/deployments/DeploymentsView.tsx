@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
+import { useCallback, useMemo, useState, useTransition } from "react";
 import {
   AlertCircle,
   Check,
@@ -140,7 +140,6 @@ export function DeploymentsView({
   } | null>(null);
 
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [autoRefresh, setAutoRefresh] = useState(true);
   const [showSettings, setShowSettings] = useState(
     !initialData.config.configured,
   );
@@ -199,23 +198,6 @@ export function DeploymentsView({
       setIsRefreshing(false);
     }
   }, []);
-
-  const hasActiveBuilds =
-    dashboard.counts.building > 0 || dashboard.counts.queued > 0;
-
-  useEffect(() => {
-    if (!autoRefresh || !dashboard.config.configured) return;
-    const intervalMs = hasActiveBuilds ? 8_000 : 20_000;
-    const timer = setInterval(() => {
-      void refreshDeployments();
-    }, intervalMs);
-    return () => clearInterval(timer);
-  }, [
-    autoRefresh,
-    dashboard.config.configured,
-    hasActiveBuilds,
-    refreshDeployments,
-  ]);
 
   function handleSaveConfig(e: React.FormEvent) {
     e.preventDefault();
@@ -409,31 +391,6 @@ export function DeploymentsView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {/* Auto-refresh toggle */}
-          <button
-            type="button"
-            onClick={() => setAutoRefresh((prev) => !prev)}
-            title={
-              autoRefresh
-                ? "Auto-refresh is active (every 8–20s)"
-                : "Enable live auto-refresh"
-            }
-            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
-              autoRefresh
-                ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                : "border-border bg-surface text-muted hover:text-fg"
-            }`}
-          >
-            <span
-              className={`h-2 w-2 rounded-full ${
-                autoRefresh
-                  ? "bg-emerald-500 animate-pulse"
-                  : "bg-muted"
-              }`}
-            />
-            <span>{autoRefresh ? "Live Sync" : "Paused"}</span>
-          </button>
-
           {/* Manual Refresh */}
           <button
             type="button"
