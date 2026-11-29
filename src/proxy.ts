@@ -42,7 +42,13 @@ export async function proxy(request: NextRequest) {
     return deny(request, lockedMessage(), false);
   }
 
-  if (pathname.startsWith("/api/auth/") || pathname === "/api/mcp" || pathname.startsWith("/api/mcp/")) {
+  if (
+    pathname.startsWith("/api/auth/") ||
+    pathname === "/api/mcp" ||
+    pathname.startsWith("/api/mcp/") ||
+    pathname === "/api/telegram/webhook" ||
+    pathname === "/api/cron/daily-brief"
+  ) {
     return NextResponse.next();
   }
 
