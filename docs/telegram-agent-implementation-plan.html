@@ -1,0 +1,1175 @@
+<!doctype html>
+<html lang="en" data-haise="doc" data-haise-version="3.1.1">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Telegram Agent Implementation Plan — develop/telegram-agent</title>
+<script>
+/* haise: apply the saved theme before first paint (no flash) */
+(function(){try{var t=localStorage.getItem('haise.theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);}catch(e){}})();
+</script>
+<style id="haise-shell-css">
+/* ===== haise-doc shell v3.1.1 — do not edit per document ===== */
+:root{
+  --bg:#f7f7f5; --panel:#ffffff; --panel-2:#f0efeb; --ink:#1d1d1b; --muted:#6b6a66; --line:#e2e0da;
+  --accent:#3b5bdb; --accent-soft:#e9edff; --ok:#2b8a3e; --ok-soft:#e7f5ea;
+  --bad:#c92a2a; --bad-soft:#ffebeb; --warn:#d9480f; --warn-soft:#fff0e6;
+  --info:#7048e8; --info-soft:#f0ebff;
+  --code:#f3f2ee; --hit:#ffe58a; --hit-cur:#ffb84d;
+  --c1:#3b5bdb; --c2:#d9480f; --c3:#2b8a3e; --c4:#7048e8; --c5:#0c8599;
+  --p1:#3b5bdb; --p1-soft:#e9edff; --p2:#0c8599; --p2-soft:#e3f6f8; --p3:#7048e8; --p3-soft:#f0ebff;
+  --p4:#d9480f; --p4-soft:#fff0e6; --p5:#2b8a3e; --p5-soft:#e7f5ea; --p6:#c2255c; --p6-soft:#fdebf1;
+  --sans:system-ui,-apple-system,"Segoe UI","Hiragino Sans","Noto Sans JP",Roboto,"Noto Sans",sans-serif;
+  --mono:ui-monospace,"Cascadia Code","JetBrains Mono",Consolas,Menlo,monospace;
+  --radius:10px; --topbar-h:52px; --nav-w:280px;
+  --fig-label:"Figure"; --tbl-label:"Table";
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#141413; --panel:#1d1d1b; --panel-2:#262624; --ink:#ecebe6; --muted:#a3a29c; --line:#34342f;
+    --accent:#91a7ff; --accent-soft:#1f2547; --ok:#69db7c; --ok-soft:#1b2e20;
+    --bad:#ff8787; --bad-soft:#3a1c1c; --warn:#ffa94d; --warn-soft:#3a2412;
+    --info:#b197fc; --info-soft:#271f45;
+    --code:#232321; --hit:#6b5a12; --hit-cur:#a8671a;
+    --c1:#91a7ff; --c2:#ffa94d; --c3:#69db7c; --c4:#b197fc; --c5:#66d9e8;
+    --p1:#91a7ff; --p1-soft:#1f2547; --p2:#66d9e8; --p2-soft:#10303a; --p3:#b197fc; --p3-soft:#271f45;
+    --p4:#ffa94d; --p4-soft:#3a2412; --p5:#69db7c; --p5-soft:#1b2e20; --p6:#f783ac; --p6-soft:#3a1825;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#141413; --panel:#1d1d1b; --panel-2:#262624; --ink:#ecebe6; --muted:#a3a29c; --line:#34342f;
+  --accent:#91a7ff; --accent-soft:#1f2547; --ok:#69db7c; --ok-soft:#1b2e20;
+  --bad:#ff8787; --bad-soft:#3a1c1c; --warn:#ffa94d; --warn-soft:#3a2412;
+  --info:#b197fc; --info-soft:#271f45;
+  --code:#232321; --hit:#6b5a12; --hit-cur:#a8671a;
+  --c1:#91a7ff; --c2:#ffa94d; --c3:#69db7c; --c4:#b197fc; --c5:#66d9e8;
+  --p1:#91a7ff; --p1-soft:#1f2547; --p2:#66d9e8; --p2-soft:#10303a; --p3:#b197fc; --p3-soft:#271f45;
+  --p4:#ffa94d; --p4-soft:#3a2412; --p5:#69db7c; --p5-soft:#1b2e20; --p6:#f783ac; --p6-soft:#3a1825;
+}
+:root:lang(vi){ --fig-label:"Hình"; --tbl-label:"Bảng"; }
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 var(--sans)}
+a{color:var(--accent)}
+[id]{scroll-margin-top:calc(var(--topbar-h) + 14px)}
+/* phase / series colour sets: add .p1 … .p6 to a step, chip, card or callout */
+.p1{--pc:var(--p1);--ps:var(--p1-soft)} .p2{--pc:var(--p2);--ps:var(--p2-soft)} .p3{--pc:var(--p3);--ps:var(--p3-soft)}
+.p4{--pc:var(--p4);--ps:var(--p4-soft)} .p5{--pc:var(--p5);--ps:var(--p5-soft)} .p6{--pc:var(--p6);--ps:var(--p6-soft)}
+
+/* --- progress + top bar --- */
+.progress{position:fixed;top:0;left:0;height:3px;width:0;background:var(--accent);z-index:60}
+.topbar{position:sticky;top:0;z-index:50;height:var(--topbar-h);display:flex;align-items:center;gap:8px;
+  padding:0 12px;background:var(--panel);border-bottom:1px solid var(--line)}
+.topbar .doc-title{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1 1 auto}
+.iconbtn{flex:none;display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:8px;
+  border:1px solid var(--line);background:var(--panel-2);color:var(--ink);cursor:pointer;font-size:15px;line-height:1}
+.iconbtn:hover{border-color:var(--muted)}
+.iconbtn svg{width:17px;height:17px;margin:0}
+.search{flex:0 1 400px;display:flex;align-items:center;gap:6px;min-width:0}
+.search .box{position:relative;flex:1;min-width:0}
+.search input{width:100%;height:34px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);
+  padding:0 10px 0 32px;font:inherit;font-size:.88rem}
+.search input:focus{outline:2px solid var(--accent);outline-offset:-1px}
+.search .box svg{position:absolute;left:9px;top:9px;width:16px;height:16px;margin:0;color:var(--muted)}
+.search .count{font-size:.78rem;color:var(--muted);min-width:60px;text-align:center;white-space:nowrap}
+.search .iconbtn{width:28px;height:28px;font-size:12px}
+
+/* --- sidebar (table of contents) --- */
+.sidebar{position:fixed;top:var(--topbar-h);bottom:0;left:0;width:var(--nav-w);overflow-y:auto;z-index:40;
+  background:var(--bg);border-right:1px solid var(--line);padding:22px 12px 48px;transition:transform .2s ease}
+.sidebar h2{font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:0 8px 10px}
+.toc ol{list-style:none;margin:0;padding:0}
+.toc ol ol{padding-left:10px;margin:2px 0 8px 14px;border-left:1px solid var(--line)}
+.toc a{display:flex;gap:6px;align-items:baseline;padding:4px 8px;border-radius:6px;color:var(--muted);
+  text-decoration:none;font-size:.87rem;line-height:1.45}
+.toc > ol > li > a{font-weight:500}
+.toc ol ol a{font-size:.82rem}
+.toc a:hover{background:var(--panel-2);color:var(--ink)}
+.toc a.active{background:var(--panel-2);color:var(--ink);font-weight:600}
+.toc .num{opacity:.75;font-variant-numeric:tabular-nums;flex:none}
+.toc .badge{margin-left:auto;flex:none;font-size:.7rem;font-weight:700;padding:0 6px;border-radius:999px;
+  background:var(--hit);color:var(--ink)}
+.toc .badge:empty{display:none}
+.backdrop{display:none}
+.page{margin-left:var(--nav-w);transition:margin .2s ease}
+body.nav-collapsed .sidebar{transform:translateX(-100%)}
+body.nav-collapsed .page{margin-left:0}
+@media (max-width:960px){
+  .page{margin-left:0}
+  .sidebar{transform:translateX(-100%);background:var(--panel);box-shadow:4px 0 24px rgba(0,0,0,.18)}
+  body.nav-open .sidebar{transform:none}
+  body.nav-open .backdrop{display:block;position:fixed;inset:var(--topbar-h) 0 0 0;background:rgba(0,0,0,.35);z-index:35}
+  .topbar .doc-title{display:none}
+  .search{flex:1 1 auto}
+}
+
+/* --- document body --- */
+.wrap{max-width:860px;margin:0 auto;padding:32px 24px 96px}
+.doc-head{margin:0 0 8px}
+.doc-head .eyebrow{margin:0 0 6px;font-size:.76rem;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.doc-head h1{font-size:1.9rem;line-height:1.25;margin:0 0 6px}
+.doc-head .sub{color:var(--muted);margin:0 0 14px}
+.meta{display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;list-style:none}
+.meta li{background:var(--panel-2);border-radius:999px;padding:2px 11px;font-size:.8rem;color:var(--ink);min-width:0}
+.meta li b{color:var(--muted);font-weight:600;margin-right:5px}
+section{margin:40px 0 0}
+section > h2{font-size:1.4rem;line-height:1.3;margin:0 0 14px;padding-top:20px;border-top:1px solid var(--line)}
+h3{font-size:1.15rem;line-height:1.35;margin:32px 0 8px}
+h4{font-size:1rem;margin:20px 0 6px}
+h2 .num,h3 .num{color:var(--muted);font-weight:600;margin-right:.45em;font-variant-numeric:tabular-nums}
+p{margin:0 0 14px}
+ul,ol{margin:0 0 14px;padding-left:24px}
+li{margin:4px 0}
+li > ul,li > ol{margin-bottom:4px}
+code,.mono{font-family:var(--mono);font-size:.86em;background:var(--code);padding:1px 5px;border-radius:5px}
+pre{background:var(--code);border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px;overflow-x:auto;
+  font-size:.84rem;line-height:1.5;margin:0 0 14px}
+pre code{background:none;padding:0;font-size:inherit}
+p code,li code,td code,.card code{overflow-wrap:anywhere}
+blockquote{margin:0 0 16px;padding:2px 16px;border-left:3px solid var(--line);color:var(--muted)}
+.tbl{overflow-x:auto;margin:0 0 18px}
+table{width:100%;border-collapse:separate;border-spacing:0;font-size:.92rem;background:var(--panel);
+  border:1px solid var(--line);border-radius:var(--radius)}
+th,td{padding:8px 12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
+tr:last-child > td,tr:last-child > th{border-bottom:0}
+th{background:var(--panel-2);font-weight:600}
+tr:first-child > :first-child{border-top-left-radius:calc(var(--radius) - 1px)}
+tr:first-child > :last-child{border-top-right-radius:calc(var(--radius) - 1px)}
+tr:last-child > :first-child{border-bottom-left-radius:calc(var(--radius) - 1px)}
+tr:last-child > :last-child{border-bottom-right-radius:calc(var(--radius) - 1px)}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+tr.hl td{background:var(--warn-soft)}
+.small{font-size:.86rem;color:var(--muted)}
+.good{color:var(--ok);font-weight:600} .badv{color:var(--bad);font-weight:600}
+hr{border:none;border-top:1px solid var(--line);margin:28px 0}
+
+/* translated keyword + original */
+strong.kw{font-weight:700}
+.orig{color:var(--muted);font-size:.94em;white-space:normal;overflow-wrap:anywhere}
+
+/* lead answer / callouts / tags / chips */
+.verdict{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px 18px;margin:0 0 18px;
+  box-shadow:0 1px 2px rgb(0 0 0 / .04)}
+.verdict .label{display:block;font-size:.72rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--accent);margin-bottom:6px}
+.verdict p{margin:0 0 8px;font-size:1.05rem} .verdict > :last-child{margin-bottom:0}
+.callout{--cc:var(--pc,var(--accent));margin:0 0 18px;padding:12px 16px;border-radius:var(--radius);background:var(--panel);
+  border:1px solid var(--line);border-left:4px solid var(--cc)}
+.callout.ok,.callout.tip{--cc:var(--ok)} .callout.bad,.callout.myth{--cc:var(--bad)} .callout.warn{--cc:var(--warn)}
+.callout.info,.callout.interview{--cc:var(--info)} .callout.example{--cc:var(--p2)} .callout.tldr{--cc:var(--muted)}
+.callout > :first-child{margin-top:0} .callout > :last-child{margin-bottom:0}
+.kind{font-size:.7rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--cc,var(--pc,var(--accent)));margin-right:6px}
+.callout .ct{font-weight:600;margin:0 0 6px}
+.tag{display:inline-block;font-size:.7rem;font-weight:700;padding:0 7px;border-radius:999px;border:1px solid currentColor;
+  margin-left:4px;vertical-align:1px;white-space:nowrap;line-height:1.6}
+.tag.sure{color:var(--ok)} .tag.infer{color:var(--warn)} .tag.open{color:var(--bad)}
+.sev{display:inline-block;font-size:.72rem;font-weight:700;padding:0 7px;border-radius:4px;white-space:nowrap}
+.sev.high{background:var(--bad-soft);color:var(--bad)} .sev.med{background:var(--warn-soft);color:var(--warn)} .sev.low{background:var(--panel-2);color:var(--muted)}
+.chip{display:inline-block;font-size:.75rem;font-weight:600;line-height:1.5;padding:1px 9px;border-radius:999px;margin-left:6px;
+  vertical-align:1px;white-space:nowrap;background:var(--ps,var(--panel-2));color:var(--pc,var(--muted))}
+.ex{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;margin:6px 0 8px;font-size:.88rem}
+.ex > .k{font-size:.68rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.ex code{white-space:pre-wrap;word-break:break-word}
+
+/* findings list */
+ol.findings{counter-reset:f;list-style:none;padding:0;margin:0 0 18px}
+ol.findings > li{counter-increment:f;position:relative;padding:10px 4px 10px 48px;margin:0;border-bottom:1px solid var(--line)}
+ol.findings > li:last-child{border-bottom:none}
+ol.findings > li::before{content:counter(f);position:absolute;left:4px;top:9px;width:30px;height:30px;border-radius:50%;
+  background:var(--accent-soft);color:var(--accent);border:2px solid var(--accent);font-weight:700;font-size:.85rem;
+  display:flex;align-items:center;justify-content:center}
+
+/* cards, grids, stat tiles, step cards */
+.grid2,.grid3{display:grid;gap:14px;margin:0 0 18px}
+.grid2{grid-template-columns:1fr 1fr} .grid3{grid-template-columns:repeat(3,1fr)}
+.grid2>*,.grid3>*{min-width:0}
+.card{border:1px solid var(--line);border-top:3px solid var(--pc,var(--line));border-radius:var(--radius);padding:12px 14px;background:var(--panel)}
+.card h4{margin:0 0 6px}
+.card > :last-child{margin-bottom:0}
+.card.ok{--pc:var(--ok)} .card.bad{--pc:var(--bad)} .card.warn{--pc:var(--warn)} .card.info{--pc:var(--info)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin:0 0 18px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px}
+.stat .v{display:block;font-size:1.6rem;font-weight:700;line-height:1.2;font-variant-numeric:tabular-nums}
+.stat .k{display:block;font-size:.82rem;color:var(--muted)}
+.stat.ok .v{color:var(--ok)} .stat.bad .v{color:var(--bad)} .stat.warn .v{color:var(--warn)}
+ol.steps{list-style:none;padding:0;margin:0 0 18px;counter-reset:s;position:relative}
+ol.steps::before{content:"";position:absolute;left:17px;top:10px;bottom:10px;width:2px;background:var(--line)}
+ol.steps > li{counter-increment:s;position:relative;margin:0 0 12px 52px;padding:10px 14px;background:var(--panel);
+  border:1px solid var(--line);border-top:3px solid var(--pc,var(--accent));border-radius:var(--radius);font-size:.96rem}
+ol.steps > li::before{content:counter(s);position:absolute;left:-52px;top:-3px;width:36px;height:36px;border-radius:50%;
+  background:var(--ps,var(--accent-soft));color:var(--pc,var(--accent));border:2px solid var(--pc,var(--accent));
+  font-weight:700;font-size:.92rem;display:flex;align-items:center;justify-content:center;z-index:1}
+ol.steps > li.ok{--pc:var(--ok);--ps:var(--ok-soft)} ol.steps > li.bad{--pc:var(--bad);--ps:var(--bad-soft)}
+ol.steps > li.warn{--pc:var(--warn);--ps:var(--warn-soft)}
+ol.steps > li > :last-child{margin-bottom:0}
+
+/* phase focus: hover (or tap to pin) anything with data-phase="…" to light up that phase in every step card and diagram */
+[data-phase]{transition:opacity .15s,box-shadow .15s}
+body.focus-on main [data-phase]:not(.on){opacity:.22}
+main :not(svg *)[data-phase]{cursor:pointer}
+ol.steps > li.on,.card.on{box-shadow:0 0 0 2px var(--pc,var(--accent))}
+.phase-key{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 16px;font-size:.82rem;color:var(--muted)}
+.phase-key .chip{margin-left:0}
+
+/* collapsible deep dives */
+details.more{border:1px solid var(--line);border-radius:var(--radius);margin:0 0 18px;background:var(--panel)}
+details.more > summary{cursor:pointer;padding:10px 14px;font-weight:600;list-style:none}
+details.more > summary::-webkit-details-marker{display:none}
+details.more > summary::before{content:"▸";display:inline-block;width:1.1em;color:var(--muted);transition:transform .15s}
+details.more[open] > summary::before{transform:rotate(90deg)}
+details.more > .body{padding:2px 16px 14px}
+details.more > .body > :last-child{margin-bottom:0}
+
+/* figures (diagrams, charts) */
+figure.fig{margin:4px 0 24px;padding:14px 14px 10px;border:1px solid var(--line);border-radius:var(--radius);background:var(--panel)}
+figure.fig svg{max-width:100%;height:auto;display:block;margin:4px auto}
+figure.fig svg text{font-family:var(--sans)}
+figure.fig .grid2,figure.fig .grid3{margin-bottom:8px}
+main{counter-reset:fig tbl}
+figure.fig > figcaption{font-size:.86rem;color:var(--muted);margin-top:8px}
+figure.fig > figcaption::before{counter-increment:fig;content:var(--fig-label) " " counter(fig) " — ";font-weight:700;color:var(--ink)}
+.tbl > .cap{font-size:.86rem;color:var(--muted);margin:0 0 6px}
+.tbl > .cap::before{counter-increment:tbl;content:var(--tbl-label) " " counter(tbl) " — ";font-weight:700;color:var(--ink)}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:.82rem;color:var(--muted);margin:4px 0 0}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+figure.fig img{max-width:100%;height:auto;display:block}
+
+/* zoom viewer: click a figure image or diagram to open it full screen */
+.zoomable{cursor:zoom-in;transition:outline-color .15s}
+.zoomable:hover,.zoomable:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:6px}
+.zoom-ov{position:fixed;inset:0;z-index:100;display:none;overflow:hidden;touch-action:none;cursor:grab;
+  background:color-mix(in srgb,var(--bg) 94%,transparent);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.zoom-ov.on{display:block}
+.zoom-ov.drag{cursor:grabbing}
+.zoom-ov .zoom-item{position:absolute;left:0;top:0;max-width:none!important;max-height:none!important;margin:0!important;
+  border:1px solid var(--line);border-radius:var(--radius);background:var(--panel);box-shadow:0 10px 40px rgb(0 0 0 / .3);
+  user-select:none;-webkit-user-drag:none;cursor:inherit}
+.zoom-bar{position:absolute;top:12px;right:12px;z-index:1;display:flex;align-items:center;gap:6px;padding:4px;
+  border:1px solid var(--line);border-radius:var(--radius);background:var(--panel)}
+.zoom-bar .iconbtn{min-width:34px;height:34px;font-size:.95rem}
+.zoom-pct{min-width:52px;text-align:center;font-size:.82rem;color:var(--muted);font-variant-numeric:tabular-nums}
+.zoom-cap{position:absolute;left:50%;bottom:12px;z-index:1;transform:translateX(-50%);width:max-content;max-width:min(920px,calc(100vw - 32px));
+  padding:8px 14px;border:1px solid var(--line);border-radius:var(--radius);background:var(--panel);color:var(--muted);font-size:.85rem;
+  display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.zoom-cap:empty{display:none}
+.zoom-cap b{color:var(--ink)}
+
+/* citations */
+a.cite{display:inline-block;font:600 .66rem/1 var(--mono);vertical-align:2px;padding:3px 5px;margin-left:3px;border-radius:5px;
+  background:var(--panel-2);color:var(--muted);text-decoration:none;white-space:nowrap}
+a.cite + a.cite{margin-left:2px}
+a.cite:hover{color:var(--accent)}
+a.cite.broken{background:var(--bad-soft);color:var(--bad)}
+a.cite:target{outline:2px solid var(--accent)}
+ol.sources{list-style:none;padding:0;margin:0 0 14px}
+ol.sources > li{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:12px 16px;margin:0 0 10px}
+ol.sources > li:target{outline:2px solid var(--accent)}
+.src-head{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline}
+.src-id{font:700 .8rem var(--mono);color:var(--accent);font-variant-numeric:tabular-nums}
+.src-title{font-weight:600}
+.src-type{font-size:.68rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;padding:1px 7px;border-radius:999px;
+  background:var(--panel-2);color:var(--muted)}
+.src-loc{font-size:.84rem;margin:6px 0;color:var(--muted);overflow-wrap:anywhere}
+blockquote.src-quote{margin:8px 0;padding:6px 12px;border-left:3px solid var(--line);background:var(--bg);color:var(--ink);font-size:.88rem;border-radius:0 6px 6px 0}
+blockquote.src-quote .tr{display:block;color:var(--muted);margin-top:4px}
+.src-note{font-size:.84rem;color:var(--muted)}
+.backrefs{font-size:.8rem;color:var(--muted);margin-top:4px}
+.backrefs a{margin-right:6px}
+
+/* search hits */
+mark.hit{background:var(--hit);color:inherit;border-radius:2px;padding:0 1px}
+mark.hit.cur{background:var(--hit-cur);outline:2px solid var(--warn)}
+
+footer.doc-foot{color:var(--muted);font-size:.8rem;margin-top:56px;padding-top:14px;border-top:1px solid var(--line)}
+@media (max-width:700px){
+  body{font-size:16px}
+  .wrap{padding:24px 16px 80px}
+  .grid2,.grid3{grid-template-columns:1fr}
+  .doc-head h1{font-size:1.55rem}
+  ol.steps > li{margin-left:46px} ol.steps > li::before{left:-46px}
+}
+@media print{
+  .topbar,.sidebar,.backdrop,.progress,.zoom-ov{display:none!important}
+  .page{margin:0!important}
+  figure.fig,ol.steps > li,.callout{break-inside:avoid-page}
+  details.more{border:none} details.more > .body{display:block}
+  mark.hit{background:none}
+}
+</style>
+</head>
+<body>
+<div class="progress" id="haise-progress"></div>
+
+<header class="topbar no-search">
+  <button class="iconbtn" id="haise-nav-btn" type="button" aria-controls="haise-sidebar">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+  </button>
+  <div class="doc-title">Telegram Agent Implementation Plan — develop/telegram-agent</div>
+  <div class="search" role="search">
+    <div class="box">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      <input id="haise-q" type="search" autocomplete="off" spellcheck="false">
+    </div>
+    <span class="count" id="haise-count" aria-live="polite"></span>
+    <button class="iconbtn" id="haise-prev" type="button">▲</button>
+    <button class="iconbtn" id="haise-next" type="button">▼</button>
+  </div>
+  <button class="iconbtn" id="haise-reload" type="button">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg>
+  </button>
+  <button class="iconbtn" id="haise-theme" type="button"></button>
+</header>
+
+<aside class="sidebar no-search" id="haise-sidebar">
+  <h2 id="haise-toc-label"></h2>
+  <nav class="toc" id="haise-toc"></nav>
+</aside>
+<div class="backdrop" id="haise-backdrop"></div>
+
+<div class="page">
+<main id="content" class="wrap">
+<!-- ===================== DOCUMENT CONTENT START ===================== -->
+<header class="doc-head">
+  <p class="eyebrow">Implementation Plan · Branch develop/telegram-agent</p>
+  <h1>Telegram Agent Implementation Plan — develop/telegram-agent</h1>
+  <p class="sub">Detailed coding plan, PGlite/node:test verification matrix, live task tracker, and Vercel deploy guide for integrating a zero-extra-service Telegram agent powered by Ollama Cloud onto <code>my_kaneki</code>.</p>
+  <ul class="meta">
+    <li><b>Updated</b>2026-11-29</li>
+    <li><b>Branch</b><code>develop/telegram-agent</code> (from <code>main</code> @ <code>01ae903</code>)</li>
+    <li><b>External Services</b>1 new (Telegram Bot API only)</li>
+    <li><b>New npm Deps</b>0 (native <code>fetch</code> + existing stack)</li>
+    <li><b>Progress</b>10 / 12 tasks implemented (T11–T12 deploy pending)</li>
+  </ul>
+</header>
+
+<section id="tracker">
+  <h2>Implementation Task Tracker</h2>
+  <div class="verdict">
+    <span class="label">Execution summary</span>
+    <p>Branch <code>develop/telegram-agent</code> is checked out directly from <code>main</code> (<code>01ae903</code>). This plan implements a private Telegram daily agent using <strong>zero third-party data services</strong>: <strong>Telegram Bot API</strong> is the sole new external integration, <strong>Ollama Cloud</strong> handles both LLM inference (<code>/v1</code>) and live News/Finance lookup (<code>/api/web_search</code>) via your existing <code>OLLAMA_API_KEY</code> <a class="cite" href="#src-1">S1</a><a class="cite" href="#src-3">S3</a>, and <strong>Neon PostgreSQL</strong> stores chat history, calendar events, todos, and audit logs <a class="cite" href="#src-5">S5</a><a class="cite" href="#src-7">S7</a>.</p>
+  </div>
+
+  <div class="stats">
+    <div class="stat ok"><span class="v">10 / 12</span><span class="k">tasks completed</span></div>
+    <div class="stat ok"><span class="v">1</span><span class="k">new external service (Telegram)</span></div>
+    <div class="stat ok"><span class="v">0</span><span class="k">new npm dependencies</span></div>
+    <div class="stat"><span class="v">4</span><span class="k">automated test suites</span></div>
+  </div>
+
+  <div class="tbl">
+    <p class="cap">Live task status table for branch <code>develop/telegram-agent</code> (updated in place as each task is coded and verified; press ⟳ to reload)</p>
+    <table>
+      <tr><th>ID</th><th>Phase</th><th>Task</th><th>Target File(s)</th><th>Verification</th><th>Status</th></tr>
+      <tr><td><code>T01</code></td><td><span class="chip p1">P1 · DB</span></td><td>Create migration <code>012_telegram_agent.sql</code> (<code>telegram_links</code>, <code>telegram_processed_updates</code>, <code>calendar_events</code>)</td><td><code>migrations/012_telegram_agent.sql</code></td><td>PGlite migration test</td><td><span class="chip p5">Done</span></td></tr>
+      <tr><td><code>T02</code></td><td><span class="chip p1">P1 · DB</span></td><td>Build Neon repository helpers for link lookup, <code>update_id</code> dedupe, and calendar event CRUD</td><td><code>src/lib/telegram/repo.ts</code></td><td><code>tools.test.ts</code> (PGlite)</td><td><span class="chip p5">Done</span></td></tr>
+      <tr><td><code>T03</code></td><td><span class="chip p2">P2 · Client</span></td><td>Build zero-dependency Telegram HTTP client (<code>sendMessage</code>, HTML sanitizer, 3,800-char chunker, 400 plain-text fallback)</td><td><code>src/lib/telegram/client.ts</code></td><td><code>client.test.ts</code></td><td><span class="chip p5">Done</span></td></tr>
+      <tr><td><code>T04</code></td><td><span class="chip p3">P3 · Tools</span></td><td>Implement <code>calendar_list</code>, <code>calendar_add</code>, <code>todos_list</code>, and <code>ollama_web_search</code> (News + Finance via <code>ollama.com/api/web_search</code>)</td><td><code>src/lib/telegram/tools.ts</code></td><td><code>tools.test.ts</code></td><td><span class="chip p5">Done</span></td></tr>
+      <tr><td><code>T05</code></td><td><span class="chip p4">P4 · Agent</span></td><td>Build headless <code>runTelegramAgentTurn()</code> reusing <code>resolveChatLanguageModel("ollama")</code>, <code>chat-db</code>, and <code>audit.ts</code></td><td><code>src/lib/telegram/agent.ts</code></td><td><code>webhook.test.ts</code></td><td><span class="chip p5">Done</span></td></tr>
+      <tr><td><code>T06</code></td><td><span class="chip p5">P5 · Routes</span></td><td>Exempt <code>/api/telegram/webhook</code> and <code>/api/cron/daily-brief</code> in global JWT middleware</td><td><code>src/proxy.ts</code></td><td><code>webhook.test.ts</code> + <code>cron.test.ts</code></td><td><span class="chip p5">Done</span></td></tr>
+      <tr><td><code>T07</code></td><td><span class="chip p5">P5 · Routes</span></td><td>Implement <code>POST /api/telegram/webhook</code> (secret token check, allowlist, fast 200 + <code>after()</code>, slash commands)</td><td><code>src/app/api/telegram/webhook/route.ts</code></td><td><code>webhook.test.ts</code></td><td><span class="chip p5">Done</span></td></tr>
+      <tr><td><code>T08</code></td><td><span class="chip p5">P5 · Routes</span></td><td>Implement <code>GET /api/cron/daily-brief</code> (<code>CRON_SECRET</code> Bearer check, read-only tool filter) &amp; add cron to <code>vercel.json</code></td><td><code>src/app/api/cron/daily-brief/route.ts</code>, <code>vercel.json</code>, <code>.env.example</code></td><td><code>cron.test.ts</code></td><td><span class="chip p5">Done</span></td></tr>
+      <tr><td><code>T09</code></td><td><span class="chip p6">P6 · Verify</span></td><td>Write unit &amp; PGlite integration tests for client, repo, tools, webhook route, and cron route</td><td><code>src/lib/telegram/*.test.ts</code>, <code>src/app/api/telegram/webhook/route.test.ts</code>, <code>src/app/api/cron/daily-brief/route.test.ts</code></td><td>18 assertions passing</td><td><span class="chip p5">Done</span></td></tr>
+      <tr><td><code>T10</code></td><td><span class="chip p6">P6 · Verify</span></td><td>Run full verification gate: <code>typecheck</code>, <code>test</code>, <code>lint</code>, <code>build</code></td><td>Repo-wide</td><td>0 errors, 0 regressions</td><td><span class="chip p5">Done</span></td></tr>
+      <tr><td><code>T11</code></td><td><span class="chip p6">P6 · Deploy</span></td><td>Configure Vercel env vars, run <code>npm run db:migrate</code> on Neon, and seed <code>telegram_links</code></td><td>Vercel + Neon prod</td><td><code>db:smoke</code> + row check</td><td><span class="chip">Pending</span></td></tr>
+      <tr><td><code>T12</code></td><td><span class="chip p6">P6 · Deploy</span></td><td>Register Telegram webhook via <code>setWebhook</code> and run live phone smoke tests</td><td>Telegram Bot API</td><td><code>getWebhookInfo</code> + live reply</td><td><span class="chip">Pending</span></td></tr>
+    </table>
+  </div>
+</section>
+
+<section id="scope">
+  <h2>Zero-Extra-Service Architecture &amp; File Blueprint</h2>
+  <p>Leaving out Google Calendar API, Tavily, Yahoo Finance, CoinGecko, and Upstash QStash reduces operational surface to a single new external credential (<code>TELEGRAM_BOT_TOKEN</code>) and zero new npm packages <a class="cite" href="#src-2">S2</a><a class="cite" href="#src-3">S3</a>.</p>
+
+  <div class="phase-key">Hover or tap a phase to trace modules across both diagrams and the implementation steps:
+    <span class="chip p1" data-phase="db">P1 · DB &amp; Repo</span>
+    <span class="chip p2" data-phase="client">P2 · Telegram Client</span>
+    <span class="chip p3" data-phase="tools">P3 · Daily Tools</span>
+    <span class="chip p4" data-phase="agent">P4 · Ollama Agent</span>
+    <span class="chip p5" data-phase="routes">P5 · Routes &amp; Proxy</span>
+    <span class="chip p6" data-phase="verify">P6 · Tests &amp; Deploy</span>
+  </div>
+
+  <figure class="fig">
+    <svg viewBox="0 0 900 370" role="img" aria-label="Module dependency map for the zero-extra-service Telegram agent inside my_kaneki">
+      <defs>
+        <marker id="arr-mod-p1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--p1)"/></marker>
+        <marker id="arr-mod-p2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--p2)"/></marker>
+        <marker id="arr-mod-p3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--p3)"/></marker>
+        <marker id="arr-mod-p4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--p4)"/></marker>
+        <marker id="arr-mod-p5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--p5)"/></marker>
+      </defs>
+
+      <!-- Left: Routes & Proxy (P5) -->
+      <g data-phase="routes">
+        <rect x="20" y="28" width="225" height="190" rx="10" fill="var(--p5-soft)" stroke="var(--p5)" stroke-width="1.5"/>
+        <text x="132" y="52" text-anchor="middle" font-size="13" font-weight="600" fill="var(--ink)">HTTP Entrypoints (P5)</text>
+        <rect x="34" y="66" width="197" height="36" rx="7" fill="var(--panel)" stroke="var(--p5)"/>
+        <text x="132" y="88" text-anchor="middle" font-size="12" fill="var(--ink)">src/proxy.ts (bypass line 45)</text>
+        <rect x="34" y="112" width="197" height="42" rx="7" fill="var(--panel)" stroke="var(--p5)"/>
+        <text x="132" y="130" text-anchor="middle" font-size="12" font-weight="600" fill="var(--ink)">/api/telegram/webhook</text>
+        <text x="132" y="146" text-anchor="middle" font-size="11" fill="var(--muted)">Secret + allowlist + after()</text>
+        <rect x="34" y="164" width="197" height="42" rx="7" fill="var(--panel)" stroke="var(--p5)"/>
+        <text x="132" y="182" text-anchor="middle" font-size="12" font-weight="600" fill="var(--ink)">/api/cron/daily-brief</text>
+        <text x="132" y="198" text-anchor="middle" font-size="11" fill="var(--muted)">CRON_SECRET · read-only</text>
+        <line x1="245" y1="126" x2="296" y2="126" stroke="var(--p5)" stroke-width="1.8" marker-end="url(#arr-mod-p5)"/>
+      </g>
+
+      <!-- Bottom-left: Telegram HTTP Client (P2) -->
+      <g data-phase="client">
+        <rect x="20" y="246" width="225" height="100" rx="10" fill="var(--p2-soft)" stroke="var(--p2)" stroke-width="1.5"/>
+        <text x="132" y="270" text-anchor="middle" font-size="13" font-weight="600" fill="var(--ink)">src/lib/telegram/client.ts</text>
+        <text x="132" y="290" text-anchor="middle" font-size="11" fill="var(--muted)">Native fetch → api.telegram.org</text>
+        <text x="132" y="308" text-anchor="middle" font-size="11" fill="var(--muted)">HTML sanitize + 3,800 chunk</text>
+        <text x="132" y="326" text-anchor="middle" font-size="11" fill="var(--p2)">HTTP 400 plain-text fallback</text>
+        <line x1="132" y1="218" x2="132" y2="242" stroke="var(--p2)" stroke-width="1.8" marker-end="url(#arr-mod-p2)"/>
+      </g>
+
+      <!-- Center-top: Agent Runner (P4) -->
+      <g data-phase="agent">
+        <rect x="300" y="28" width="270" height="156" rx="10" fill="var(--p4-soft)" stroke="var(--p4)" stroke-width="1.5"/>
+        <text x="435" y="52" text-anchor="middle" font-size="13" font-weight="600" fill="var(--ink)">src/lib/telegram/agent.ts (P4)</text>
+        <text x="435" y="74" text-anchor="middle" font-size="12" fill="var(--muted)">runTelegramAgentTurn()</text>
+        <text x="435" y="94" text-anchor="middle" font-size="11" fill="var(--muted)">resolveChatLanguageModel("ollama")</text>
+        <text x="435" y="112" text-anchor="middle" font-size="11" fill="var(--muted)">AI SDK generateText() · max 5 steps</text>
+        <text x="435" y="132" text-anchor="middle" font-size="11" fill="var(--p4)">Reuses chat-db · audit.ts · usage.ts</text>
+        <text x="435" y="152" text-anchor="middle" font-size="11" fill="var(--muted)">→ https://ollama.com/v1</text>
+        <line x1="570" y1="106" x2="620" y2="106" stroke="var(--p4)" stroke-width="1.8" marker-end="url(#arr-mod-p4)"/>
+      </g>
+
+      <!-- Right-top: Daily Tools (P3) -->
+      <g data-phase="tools">
+        <rect x="624" y="28" width="256" height="176" rx="10" fill="var(--p3-soft)" stroke="var(--p3)" stroke-width="1.5"/>
+        <text x="752" y="52" text-anchor="middle" font-size="13" font-weight="600" fill="var(--ink)">src/lib/telegram/tools.ts (P3)</text>
+        <text x="752" y="76" text-anchor="middle" font-size="12" fill="var(--ink)">calendar_list / calendar_add</text>
+        <text x="752" y="96" text-anchor="middle" font-size="12" fill="var(--ink)">ollama_web_search (News + Finance)</text>
+        <text x="752" y="114" text-anchor="middle" font-size="11" fill="var(--p3)">POST ollama.com/api/web_search</text>
+        <text x="752" y="136" text-anchor="middle" font-size="12" fill="var(--ink)">todos_list (reuses lib/todos.ts)</text>
+        <line x1="644" y1="152" x2="860" y2="152" stroke="var(--line)"/>
+        <text x="752" y="172" text-anchor="middle" font-size="11" fill="var(--muted)">+ createAgentTools(ownerId)</text>
+        <text x="752" y="189" text-anchor="middle" font-size="11" fill="var(--muted)">(omitted on read-only cron)</text>
+      </g>
+
+      <!-- Bottom-center + right: DB & Repo (P1) -->
+      <g data-phase="db">
+        <rect x="300" y="232" width="580" height="114" rx="10" fill="var(--p1-soft)" stroke="var(--p1)" stroke-width="1.5"/>
+        <text x="590" y="256" text-anchor="middle" font-size="13" font-weight="600" fill="var(--ink)">Neon PostgreSQL · migrations/012_telegram_agent.sql + repo.ts (P1)</text>
+        <rect x="318" y="270" width="168" height="60" rx="8" fill="var(--panel)" stroke="var(--p1)"/>
+        <text x="402" y="294" text-anchor="middle" font-size="12" font-weight="600" fill="var(--ink)">telegram_links</text>
+        <text x="402" y="313" text-anchor="middle" font-size="11" fill="var(--muted)">owner · chat · tz · model</text>
+        <rect x="506" y="270" width="176" height="60" rx="8" fill="var(--panel)" stroke="var(--p1)"/>
+        <text x="594" y="294" text-anchor="middle" font-size="12" font-weight="600" fill="var(--ink)">telegram_processed_updates</text>
+        <text x="594" y="313" text-anchor="middle" font-size="11" fill="var(--muted)">update_id dedupe guard</text>
+        <rect x="702" y="270" width="160" height="60" rx="8" fill="var(--panel)" stroke="var(--p1)"/>
+        <text x="782" y="294" text-anchor="middle" font-size="12" font-weight="600" fill="var(--ink)">calendar_events</text>
+        <text x="782" y="313" text-anchor="middle" font-size="11" fill="var(--muted)">owner · starts_at · title</text>
+        <line x1="435" y1="184" x2="435" y2="228" stroke="var(--p1)" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arr-mod-p1)"/>
+        <line x1="752" y1="204" x2="752" y2="228" stroke="var(--p1)" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arr-mod-p1)"/>
+      </g>
+    </svg>
+    <figcaption>Complete module graph on branch <code>develop/telegram-agent</code>. Every module relies only on native <code>fetch</code>, Neon Postgres, and existing <code>my_kaneki</code> libraries—zero external data APIs or new npm packages. <a class="cite" href="#src-1">S1</a><a class="cite" href="#src-2">S2</a><a class="cite" href="#src-3">S3</a><a class="cite" href="#src-4">S4</a></figcaption>
+  </figure>
+</section>
+
+<section id="coding-plan">
+  <h2>Detailed Coding Plan (Modules, Contracts &amp; SQL)</h2>
+  <p>Each module is small, pure where possible, and accepts injectable dependencies (<code>fetchImpl</code>, <code>generateTextImpl</code>) so every unit test runs offline in milliseconds against PGlite <a class="cite" href="#src-9">S9</a>.</p>
+
+  <h3 id="code-db">P1 · Migration <code>012_telegram_agent.sql</code> &amp; Neon Repo (<code>T01</code>, <code>T02</code>)</h3>
+  <p>Store calendar events directly in Neon alongside <code>telegram_links</code> and <code>telegram_processed_updates</code> so the agent requires zero Google OAuth credentials. All tables scope rows by <code>owner_id</code> using the exact pattern established in migrations <code>004</code> and <code>011</code> <a class="cite" href="#src-5">S5</a>.</p>
+
+  <details class="more">
+    <summary>Full SQL blueprint for <code>migrations/012_telegram_agent.sql</code></summary>
+    <div class="body">
+<pre><code>-- Migration 012: Telegram agent links, webhook idempotency, and native calendar events
+create table if not exists telegram_links (
+  owner_id text primary key default '',
+  telegram_user_id bigint not null unique,
+  telegram_chat_id bigint not null,
+  timezone text not null default 'Asia/Ho_Chi_Minh',
+  ollama_model text not null default '',
+  brief_topics jsonb not null default '["tech & AI news","S&P 500, NVDA, BTC market update"]'::jsonb,
+  daily_brief_enabled boolean not null default true,
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists telegram_processed_updates (
+  update_id bigint primary key,
+  chat_id bigint not null,
+  processed_at timestamptz not null default now()
+);
+
+create index if not exists telegram_processed_updates_age_idx
+  on telegram_processed_updates (processed_at);
+
+create table if not exists calendar_events (
+  id bigserial primary key,
+  owner_id text not null default '',
+  title text not null,
+  starts_at timestamptz not null,
+  ends_at timestamptz,
+  notes text not null default '',
+  created_at timestamptz not null default now()
+);
+
+create index if not exists calendar_events_owner_time_idx
+  on calendar_events (owner_id, starts_at asc);</code></pre>
+    </div>
+  </details>
+
+  <p><code>src/lib/telegram/repo.ts</code> exports five focused functions: <code>getTelegramLinkByUserId(userId)</code>, <code>listBriefEnabledLinks()</code>, <code>updateLinkModel(ownerId, model)</code>, <code>claimUpdateId(updateId, chatId)</code> (using <code>INSERT ... ON CONFLICT DO NOTHING RETURNING update_id</code>), and <code>listCalendarEvents(ownerId, fromIso, toIso)</code> / <code>createCalendarEvent(ownerId, input)</code>.</p>
+
+  <h3 id="code-client">P2 · Zero-Dependency Telegram HTTP Client (<code>T03</code>)</h3>
+  <p><code>src/lib/telegram/client.ts</code> talks directly to <code>https://api.telegram.org/bot&lt;TOKEN&gt;/sendMessage</code> with native <code>fetch</code>—avoiding heavyweight bot frameworks while staying 100% deterministic in tests.</p>
+  <div class="grid2">
+    <div class="card p2">
+      <h4>Sanitization &amp; Chunking</h4>
+      <p><code>formatTelegramHtml(markdown)</code> escapes <code>&amp;</code>, <code>&lt;</code>, <code>&gt;</code>, converts <code>**bold**</code> and inline <code>`code`</code> to safe Telegram HTML tags, and <code>splitTelegramMessage(text, 3800)</code> splits long replies cleanly on paragraph/line boundaries under Telegram's 4,096-character limit.</p>
+    </div>
+    <div class="card p2">
+      <h4>Resilient Delivery</h4>
+      <p><code>sendTelegramMessage(chatId, text, opts)</code> sends with <code>parse_mode: "HTML"</code> and <code>disable_web_page_preview: true</code>. If Telegram returns HTTP <code>400</code> (entity parse failure), it retries once automatically as plain text without HTML tags.</p>
+    </div>
+  </div>
+
+  <h3 id="code-tools">P3 · Zero-Extra-Service Daily Tools (<code>T04</code>)</h3>
+  <p><code>src/lib/telegram/tools.ts</code> exports <code>createTelegramDailyTools(ownerId, { readOnly, fetchImpl })</code> adhering strictly to <code>my_kaneki</code>'s non-throwing <code>ToolResult</code> return type <a class="cite" href="#src-6">S6</a>:</p>
+  <div class="tbl">
+    <p class="cap">Tools mounted for Telegram interactive chat vs. morning brief cron <a class="cite" href="#src-3">S3</a><a class="cite" href="#src-6">S6</a><a class="cite" href="#src-7">S7</a></p>
+    <table>
+      <tr><th>Tool Name</th><th>Data Source</th><th>Read-Only (Cron Safe)</th><th>Behavior &amp; Safety</th></tr>
+      <tr><td><code>calendar_list</code></td><td>Neon <code>calendar_events</code></td><td class="good">✓ Yes</td><td>Queries upcoming events in <code>[now, now + daysAhead]</code> (default 2 days, max 30).</td></tr>
+      <tr><td><code>calendar_add</code></td><td>Neon <code>calendar_events</code></td><td class="badv">✗ Interactive only</td><td>Inserts event with ISO timestamp + writes <code>calendar.create</code> to <code>audit_log</code>.</td></tr>
+      <tr><td><code>todos_list</code></td><td>Neon <code>todos</code> (<code>listTodos</code>)</td><td class="good">✓ Yes</td><td>Reuses <code>src/lib/todos.ts</code> with <code>onlyOpen: true</code> <a class="cite" href="#src-7">S7</a>.</td></tr>
+      <tr class="hl"><td><code>ollama_web_search</code></td><td><code>POST https://ollama.com/api/web_search</code></td><td class="good">✓ Yes</td><td>Uses your existing <code>OLLAMA_API_KEY</code> from <code>getUserAiConfig(ownerId)</code> <a class="cite" href="#src-1">S1</a><a class="cite" href="#src-3">S3</a>. Powers both <strong>Latest News</strong> and <strong>Financial Updates</strong> with 8s timeout + untrusted-data wrapper.</td></tr>
+      <tr><td><code>createAgentTools(ownerId)</code></td><td>Existing Kaneki tools</td><td class="badv">✗ Interactive only</td><td>Gives Telegram access to <code>addTodo</code>, <code>updateNote</code>, <code>getVercelDeployments</code>, and LMS tools <a class="cite" href="#src-6">S6</a>.</td></tr>
+    </table>
+  </div>
+
+  <h3 id="code-agent">P4 · Headless Ollama Cloud Agent Runner (<code>T05</code>)</h3>
+  <p><code>src/lib/telegram/agent.ts</code> mirrors <code>src/app/api/chat/route.ts</code> but uses non-streaming <code>generateText()</code> <a class="cite" href="#src-8">S8</a>:</p>
+  <ol class="steps">
+    <li class="p4" data-phase="agent"><strong>Resolve Ollama Cloud model</strong><p>Call <code>resolveChatLanguageModel(ownerId, { provider: "ollama", model: link.ollamaModel || undefined })</code> so your <code>/ai-provider</code> key (or <code>OLLAMA_API_KEY</code> env fallback) and default <code>gemma4:31b-cloud</code> are reused automatically <a class="cite" href="#src-1">S1</a>.</p></li>
+    <li class="p4" data-phase="agent"><strong>Load bounded history &amp; wrap tools</strong><p>Read the last 15 messages from <code>getChatSession(ownerId, sessionId)</code> (<code>tg-&lt;chat_id&gt;</code>) <a class="cite" href="#src-5">S5</a>, compose a concise Telegram system prompt containing the current ISO date/time in <code>link.timezone</code>, and wrap all mounted tools with <code>wrapToolsWithSessionAudit</code> <a class="cite" href="#src-8">S8</a>.</p></li>
+    <li class="p4" data-phase="agent"><strong>Execute &amp; persist</strong><p>Run <code>generateText({ model, system, messages, tools, stopWhen: isStepCount(5) })</code>, append the new user + assistant <code>UIMessage</code> pair via <code>updateSessionMessages()</code>, and write telemetry via <code>recordUsage()</code> + <code>recordLlmGenerationAudit()</code> so Telegram runs appear in <code>/audit</code> and <code>/api/ollama/usage</code> <a class="cite" href="#src-8">S8</a><a class="cite" href="#src-10">S10</a>.</p></li>
+  </ol>
+
+  <h3 id="code-routes">P5 · Proxy Bypass, Webhook &amp; Cron Routes (<code>T06</code>–<code>T08</code>)</h3>
+  <div class="callout warn">
+    <span class="kind">Auth gate edit</span>
+    In <code>src/proxy.ts:45</code>, extend the bypass condition to include <code>pathname === "/api/telegram/webhook" || pathname === "/api/cron/daily-brief"</code> <a class="cite" href="#src-4">S4</a>. Both routes must enforce constant-time secret verification (<code>crypto.timingSafeEqual</code>) as their very first operation.
+  </div>
+  <div class="grid2">
+    <div class="card p5">
+      <h4><code>POST /api/telegram/webhook</code></h4>
+      <p>1. Validate <code>X-Telegram-Bot-Api-Secret-Token</code> (401 on mismatch).<br>
+      2. Parse JSON update; check <code>from.id === TELEGRAM_ALLOWED_USER_ID</code> (ignore strangers with 200).<br>
+      3. Schedule work in Next.js 16 <code>after(async () =&gt; { ... })</code> and return <code>200 OK</code> immediately.<br>
+      4. Inside <code>after()</code>: call <code>claimUpdateId()</code>; handle slash commands (<code>/start</code>, <code>/reset</code>, <code>/model &lt;id&gt;</code>, <code>/brief</code>) or call <code>runTelegramAgentTurn()</code>; reply via <code>sendTelegramMessage()</code>.</p>
+    </div>
+    <div class="card p5">
+      <h4><code>GET /api/cron/daily-brief</code></h4>
+      <p>1. Validate <code>Authorization: Bearer ${CRON_SECRET}</code> (401 on mismatch) <a class="cite" href="#src-11">S11</a>.<br>
+      2. Load enabled rows from <code>listBriefEnabledLinks()</code>.<br>
+      3. Run <code>runTelegramAgentTurn({ readOnly: true })</code> with the morning brief prompt (today's events + open todos + <code>ollama_web_search</code> over <code>brief_topics</code>).<br>
+      4. Push summary to <code>link.telegramChatId</code> and return JSON delivery counts.</p>
+    </div>
+  </div>
+</section>
+
+<section id="test-plan">
+  <h2>Test Writing Plan (PGlite + <code>node:test</code>)</h2>
+  <p>All four test suites follow <code>my_kaneki</code>'s exact test harness (<code>node:test</code> + <code>node:assert/strict</code> + in-memory <code>@electric-sql/pglite</code> via <code>setDbForTests</code> + <code>migrate()</code>) so every SQL query, route auth check, and tool contract is verified offline with zero network calls <a class="cite" href="#src-2">S2</a><a class="cite" href="#src-9">S9</a>.</p>
+
+  <figure class="fig">
+    <svg viewBox="0 0 900 245" role="img" aria-label="Test coverage map showing four test suites mapped across Telegram client, PGlite repo and tools, webhook route, and cron route">
+      <defs>
+        <marker id="arr-tst-p6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--p6)"/></marker>
+      </defs>
+
+      <!-- Top row: 4 Test Suites (P6) -->
+      <g data-phase="verify">
+        <rect x="20" y="18" width="198" height="72" rx="9" fill="var(--p6-soft)" stroke="var(--p6)" stroke-width="1.5"/>
+        <text x="119" y="42" text-anchor="middle" font-size="12" font-weight="600" fill="var(--ink)">client.test.ts</text>
+        <text x="119" y="61" text-anchor="middle" font-size="11" fill="var(--muted)">4 unit assertions</text>
+        <text x="119" y="78" text-anchor="middle" font-size="11" fill="var(--p6)">HTML · chunk · 400 fallback</text>
+
+        <rect x="240" y="18" width="198" height="72" rx="9" fill="var(--p6-soft)" stroke="var(--p6)" stroke-width="1.5"/>
+        <text x="339" y="42" text-anchor="middle" font-size="12" font-weight="600" fill="var(--ink)">tools.test.ts</text>
+        <text x="339" y="61" text-anchor="middle" font-size="11" fill="var(--muted)">6 PGlite + mock-fetch tests</text>
+        <text x="339" y="78" text-anchor="middle" font-size="11" fill="var(--p6)">012 SQL · calendar · search</text>
+
+        <rect x="460" y="18" width="198" height="72" rx="9" fill="var(--p6-soft)" stroke="var(--p6)" stroke-width="1.5"/>
+        <text x="559" y="42" text-anchor="middle" font-size="12" font-weight="600" fill="var(--ink)">webhook/route.test.ts</text>
+        <text x="559" y="61" text-anchor="middle" font-size="11" fill="var(--muted)">5 route + agent tests</text>
+        <text x="559" y="78" text-anchor="middle" font-size="11" fill="var(--p6)">Auth · dedupe · chat_sessions</text>
+
+        <rect x="680" y="18" width="200" height="72" rx="9" fill="var(--p6-soft)" stroke="var(--p6)" stroke-width="1.5"/>
+        <text x="780" y="42" text-anchor="middle" font-size="12" font-weight="600" fill="var(--ink)">daily-brief/route.test.ts</text>
+        <text x="780" y="61" text-anchor="middle" font-size="11" fill="var(--muted)">3 cron + security tests</text>
+        <text x="780" y="78" text-anchor="middle" font-size="11" fill="var(--p6)">Bearer · read-only · push</text>
+
+        <line x1="119" y1="90" x2="119" y2="144" stroke="var(--p6)" stroke-width="1.6" marker-end="url(#arr-tst-p6)"/>
+        <line x1="339" y1="90" x2="339" y2="144" stroke="var(--p6)" stroke-width="1.6" marker-end="url(#arr-tst-p6)"/>
+        <line x1="559" y1="90" x2="559" y2="144" stroke="var(--p6)" stroke-width="1.6" marker-end="url(#arr-tst-p6)"/>
+        <line x1="780" y1="90" x2="780" y2="144" stroke="var(--p6)" stroke-width="1.6" marker-end="url(#arr-tst-p6)"/>
+      </g>
+
+      <!-- Bottom row: Modules Under Test -->
+      <g data-phase="client">
+        <rect x="20" y="150" width="198" height="72" rx="9" fill="var(--p2-soft)" stroke="var(--p2)"/>
+        <text x="119" y="177" text-anchor="middle" font-size="12" font-weight="600" fill="var(--ink)">telegram/client.ts</text>
+        <text x="119" y="198" text-anchor="middle" font-size="11" fill="var(--muted)">Injectable fetch stub</text>
+      </g>
+      <g data-phase="tools">
+        <rect x="240" y="150" width="198" height="72" rx="9" fill="var(--p3-soft)" stroke="var(--p3)"/>
+        <text x="339" y="177" text-anchor="middle" font-size="12" font-weight="600" fill="var(--ink)">repo.ts + tools.ts</text>
+        <text x="339" y="198" text-anchor="middle" font-size="11" fill="var(--muted)">Real SQL on PGlite</text>
+      </g>
+      <g data-phase="agent">
+        <rect x="460" y="150" width="198" height="72" rx="9" fill="var(--p4-soft)" stroke="var(--p4)"/>
+        <text x="559" y="177" text-anchor="middle" font-size="12" font-weight="600" fill="var(--ink)">agent.ts + webhook</text>
+        <text x="559" y="198" text-anchor="middle" font-size="11" fill="var(--muted)">NextRequest + stub LLM</text>
+      </g>
+      <g data-phase="routes">
+        <rect x="680" y="150" width="200" height="72" rx="9" fill="var(--p5-soft)" stroke="var(--p5)"/>
+        <text x="780" y="177" text-anchor="middle" font-size="12" font-weight="600" fill="var(--ink)">proxy.ts + cron route</text>
+        <text x="780" y="198" text-anchor="middle" font-size="11" fill="var(--muted)">NextRequest + CRON_SECRET</text>
+      </g>
+    </svg>
+    <figcaption>Four offline test suites cover all 18 behavioral and security invariants using PGlite and injectable stubs, matching <code>src/lib/chat-db.test.ts</code> and <code>src/app/api/mcp/mcp.server.test.ts</code>. <a class="cite" href="#src-9">S9</a></figcaption>
+  </figure>
+
+  <div class="tbl">
+    <p class="cap">Planned test matrix (18 assertions across 4 files) <a class="cite" href="#src-4">S4</a><a class="cite" href="#src-6">S6</a><a class="cite" href="#src-9">S9</a></p>
+    <table>
+      <tr><th>Test File</th><th>Test Cases to Implement</th><th>Pass Criteria</th></tr>
+      <tr><td><code>src/lib/telegram/client.test.ts</code></td><td>1. Escapes <code>&amp; &lt; &gt;</code> while preserving <code>**bold**</code> / <code>`code`</code>.<br>2. Splits 8,500-char reply into ≤ 3,800-char chunks on newline boundaries.<br>3. Sends <code>parse_mode: "HTML"</code> with Bearer token path.<br>4. Retries once in plain text when Telegram returns HTTP 400.</td><td>All 4 pass with zero real HTTP calls.</td></tr>
+      <tr><td><code>src/lib/telegram/tools.test.ts</code></td><td>5. Applies migration <code>012_telegram_agent.sql</code> cleanly on fresh PGlite.<br>6. <code>claimUpdateId()</code> returns <code>true</code> once and <code>false</code> on duplicate retry.<br>7. <code>calendar_add</code> + <code>calendar_list</code> enforce <code>owner_id</code> isolation &amp; date filtering.<br>8. <code>ollama_web_search</code> posts to <code>https://ollama.com/api/web_search</code> with Bearer key from <code>user_ai_configs</code>.<br>9. <code>ollama_web_search</code> returns <code>{ success: false, error }</code> (never throws) on missing key, 500, or timeout.<br>10. <code>readOnly: true</code> omits <code>calendar_add</code>, <code>addTodo</code>, and <code>updateNote</code>.</td><td>All 6 pass against PGlite; verified non-throwing <code>ToolResult</code>.</td></tr>
+      <tr><td><code>src/app/api/telegram/webhook/route.test.ts</code></td><td>11. <code>proxy()</code> allows <code>/api/telegram/webhook</code> without JWT cookie.<br>12. Missing or wrong <code>X-Telegram-Bot-Api-Secret-Token</code> returns HTTP <code>401</code>.<br>13. Non-allowlisted <code>from.id</code> returns HTTP <code>200</code> without invoking agent or sending reply.<br>14. Valid message persists turns in <code>chat_sessions</code> (<code>tg-&lt;chat_id&gt;</code>), writes <code>audit_log</code>, and sends Telegram reply.<br>15. Duplicate <code>update_id</code> skips second agent execution; <code>/reset</code> clears session; <code>/model</code> updates <code>telegram_links.ollama_model</code>.</td><td>All 5 pass; session &amp; audit rows verified in PGlite.</td></tr>
+      <tr><td><code>src/app/api/cron/daily-brief/route.test.ts</code></td><td>16. <code>proxy()</code> allows <code>/api/cron/daily-brief</code> without JWT cookie; missing/invalid <code>CRON_SECRET</code> returns HTTP <code>401</code>.<br>17. Valid Bearer token runs brief for enabled links using read-only tools only and sends message.<br>18. Disabled link (<code>daily_brief_enabled = false</code>) is skipped cleanly.</td><td>All 3 pass; zero write tools exposed to cron run.</td></tr>
+    </table>
+  </div>
+</section>
+
+<section id="verify-commands">
+  <h2>Running Tests &amp; Pre-Merge Confirmation Gate</h2>
+  <p>Run every check in order on <code>develop/telegram-agent</code> and mark <code>T09</code>–<code>T10</code> complete only when all six gates pass with zero errors <a class="cite" href="#src-2">S2</a>.</p>
+
+  <ol class="steps">
+    <li class="p6" data-phase="verify"><strong>Run targeted Telegram tests first</strong><span class="chip p6">Fast loop</span>
+      <p>Verify the new client, PGlite repo/tools, webhook route, and cron route tests in isolation.</p>
+      <div class="ex"><span class="k">Command</span><code>node --import tsx --test "src/lib/telegram/**/*.test.ts" "src/app/api/telegram/**/*.test.ts" "src/app/api/cron/**/*.test.ts"</code></div>
+    </li>
+    <li class="p6" data-phase="verify"><strong>Run the full repository test suite</strong><span class="chip p6">No regressions</span>
+      <p>Confirms migration <code>012_telegram_agent.sql</code> and the <code>src/proxy.ts</code> update do not break any existing Auth, Chat, LMS, or MCP test <a class="cite" href="#src-2">S2</a>.</p>
+      <div class="ex"><span class="k">Command</span><code>npm run test</code></div>
+    </li>
+    <li class="p6" data-phase="verify"><strong>Run TypeScript typecheck &amp; ESLint</strong><span class="chip p6">Static checks</span>
+      <p>Catch strict TypeScript errors, Next.js App Router route signature issues, and lint violations.</p>
+      <div class="ex"><span class="k">Command</span><code>npm run typecheck &amp;&amp; npm run lint</code></div>
+    </li>
+    <li class="p6" data-phase="verify"><strong>Run full Next.js production build</strong><span class="chip p6">Bundle check</span>
+      <p>Verifies both new API routes and <code>src/proxy.ts</code> compile cleanly for Vercel serverless deployment.</p>
+      <div class="ex"><span class="k">Command</span><code>npm run build</code></div>
+    </li>
+    <li class="p6" data-phase="verify"><strong>Local webhook &amp; cron smoke test</strong><span class="chip p6">Local E2E</span>
+      <p>Start <code>npm run dev</code> and simulate a Telegram webhook POST + Cron GET with <code>curl</code> to confirm HTTP <code>401</code> on bad secret and HTTP <code>200</code> on valid secret before pushing.</p>
+      <div class="ex"><span class="k">Smoke</span><code>curl -i -X POST http://localhost:3000/api/telegram/webhook -H "Content-Type: application/json" -H "X-Telegram-Bot-Api-Secret-Token: wrong" -d '{}'</code></div>
+    </li>
+  </ol>
+</section>
+
+<section id="deploy-guide">
+  <h2>Production Deploy &amp; Go-Live Runbook (Vercel + Telegram)</h2>
+  <p>Once all checks pass on <code>develop/telegram-agent</code>, deploying requires only 4 new environment variables on Vercel, running the SQL migration against production Neon, and one <code>setWebhook</code> call.</p>
+
+  <div class="tbl">
+    <p class="cap">Vercel Environment Variables for Telegram Agent <a class="cite" href="#src-1">S1</a><a class="cite" href="#src-11">S11</a></p>
+    <table>
+      <tr><th>Variable</th><th>Where to Get It</th><th>Required</th></tr>
+      <tr><td><code>TELEGRAM_BOT_TOKEN</code></td><td><code>@BotFather</code> → <code>/newbot</code> on Telegram</td><td>Yes</td></tr>
+      <tr><td><code>TELEGRAM_ALLOWED_USER_ID</code></td><td>Numeric user ID from <code>@userinfobot</code> on Telegram</td><td>Yes</td></tr>
+      <tr><td><code>TELEGRAM_WEBHOOK_SECRET</code></td><td>Generate with <code>openssl rand -hex 32</code></td><td>Yes</td></tr>
+      <tr><td><code>CRON_SECRET</code></td><td>Generate with <code>openssl rand -hex 32</code> (auto-sent by Vercel Cron)</td><td>Yes</td></tr>
+      <tr><td><code>OLLAMA_API_KEY</code></td><td>Already stored in <code>/ai-provider</code> DB (<code>user_ai_configs</code>) or Vercel env <a class="cite" href="#src-1">S1</a></td><td>Already set</td></tr>
+    </table>
+  </div>
+
+  <ol class="steps">
+    <li class="p2" data-phase="client"><strong>Step 1 · Create Telegram bot &amp; secrets</strong>
+      <p>Open <code>@BotFather</code> → run <code>/newbot</code> → save the token. Open <code>@userinfobot</code> → note your numeric <code>Id</code>. Generate <code>TELEGRAM_WEBHOOK_SECRET</code> and <code>CRON_SECRET</code> locally with <code>openssl rand -hex 32</code>.</p>
+    </li>
+    <li class="p1" data-phase="db"><strong>Step 2 · Run migration 012 &amp; seed your link row on Neon</strong>
+      <p>Point <code>.env.local</code> (or Neon SQL Editor) at your production database, run <code>npm run db:migrate</code>, and insert your single row in <code>telegram_links</code> mapping your Telegram numeric ID to your <code>users.id</code> (e.g. <code>'U-1'</code>).</p>
+      <div class="ex"><span class="k">Migrate</span><code>npm run db:smoke &amp;&amp; npm run db:migrate</code></div>
+    </li>
+    <li class="p5" data-phase="routes"><strong>Step 3 · Add Vercel env vars &amp; deploy</strong>
+      <p>In Vercel Dashboard → Project Settings → Environment Variables, add the 4 Telegram/Cron variables for Production. Push <code>develop/telegram-agent</code> (or merge into <code>main</code> after review) and wait for the deployment status to turn <code>READY</code>.</p>
+    </li>
+    <li class="p5" data-phase="routes"><strong>Step 4 · Bind Telegram webhook &amp; verify registration</strong>
+      <p>Run <code>setWebhook</code> once with your production domain and <code>secret_token</code>, then inspect <code>getWebhookInfo</code> to confirm <code>pending_update_count: 0</code> and no <code>last_error_message</code>.</p>
+      <div class="ex"><span class="k">Bind</span><code>curl -sS -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/setWebhook" -H "Content-Type: application/json" -d '{"url":"https://&lt;your-domain&gt;.vercel.app/api/telegram/webhook","secret_token":"'"${TELEGRAM_WEBHOOK_SECRET}"'"}'</code></div>
+      <div class="ex"><span class="k">Inspect</span><code>curl -sS "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getWebhookInfo"</code></div>
+    </li>
+    <li class="p6" data-phase="verify"><strong>Step 5 · Live end-to-end phone verification</strong>
+      <p>Send four real messages to your bot from Telegram and verify each trace in <code>my_kaneki</code>'s <code>/audit</code> page and <code>/api/ollama/usage</code> <a class="cite" href="#src-10">S10</a>:<br>
+      1. <em>"Add event Dentist tomorrow at 10:00 AM"</em> → confirms <code>calendar_add</code>.<br>
+      2. <em>"What is on my schedule and todo list?"</em> → confirms <code>calendar_list</code> + <code>todos_list</code>.<br>
+      3. <em>"Give me today's top AI news and NVDA stock update"</em> → confirms <code>ollama_web_search</code>.<br>
+      4. <code>/brief</code> → confirms full morning brief formatting and chunking.</p>
+    </li>
+  </ol>
+
+  <div class="tbl">
+    <p class="cap">Deployment troubleshooting guide <a class="cite" href="#src-4">S4</a><a class="cite" href="#src-11">S11</a></p>
+    <table>
+      <tr><th>Symptom</th><th>Likely Cause</th><th>Fix</th></tr>
+      <tr><td><code>getWebhookInfo</code> shows <code>401 Unauthorized</code></td><td><code>src/proxy.ts</code> didn't exempt <code>/api/telegram/webhook</code> or <code>TELEGRAM_WEBHOOK_SECRET</code> mismatch</td><td>Verify line 45 of <code>src/proxy.ts</code> and re-run <code>setWebhook</code> with exact Vercel env secret.</td></tr>
+      <tr><td>Bot replies twice to one message</td><td><code>after()</code> not returning fast 200 or <code>telegram_processed_updates</code> table missing</td><td>Run <code>npm run db:migrate</code> and confirm webhook returns HTTP 200 immediately.</td></tr>
+      <tr><td>News/Finance search returns auth error</td><td><code>OLLAMA_API_KEY</code> missing in both <code>user_ai_configs</code> and Vercel env</td><td>Save your Ollama Cloud key in <code>/ai-provider</code> or set <code>OLLAMA_API_KEY</code> in Vercel env.</td></tr>
+      <tr><td>Morning brief fires at wrong hour or skips</td><td><code>vercel.json</code> cron uses UTC (not local time) or schedule is sub-daily on Hobby</td><td>Use once-per-day UTC cron (e.g. <code>30 0 * * *</code> = 07:30 UTC+7); Hobby allows max 1×/day <a class="cite" href="#src-11">S11</a>.</td></tr>
+    </table>
+  </div>
+</section>
+
+<section id="sources">
+  <h2>Sources</h2>
+  <ol class="sources">
+    <li id="src-1">
+      <div class="src-head"><span class="src-id">S1</span><span class="src-type">Code</span><span class="src-title">Ollama Cloud Provider Catalog &amp; Resolver</span></div>
+      <div class="src-loc"><code>src/lib/ai/providers.ts:47-65, 505-619</code> · branch <code>develop/telegram-agent</code> @ <code>01ae903</code></div>
+      <blockquote class="src-quote"><code>ollama: { id: "ollama", label: "Ollama (Cloud / Local)", defaultBaseUrl: "https://ollama.com/v1", defaultChatModel: "gemma4:31b-cloud", chatModelPresets: ["gemma4:31b-cloud", "gpt-oss:120b", "qwen3:32b", "llama3.3:70b"] }</code></blockquote>
+    </li>
+    <li id="src-2">
+      <div class="src-head"><span class="src-id">S2</span><span class="src-type">Code</span><span class="src-title">Project Scripts &amp; Dependencies</span></div>
+      <div class="src-loc"><code>package.json:6-53</code> · branch <code>develop/telegram-agent</code> @ <code>01ae903</code></div>
+      <blockquote class="src-quote"><code>"typecheck": "tsc --noEmit", "test": "node --import tsx --test \"src/**/*.test.ts\"", "db:migrate": "node --env-file=.env.local --import tsx scripts/db-migrate.ts"</code></blockquote>
+    </li>
+    <li id="src-3">
+      <div class="src-head"><span class="src-id">S3</span><span class="src-type">Web</span><span class="src-title">Ollama Cloud Native Web Search API</span></div>
+      <div class="src-loc"><code>https://ollama.com/api/web_search</code> · Ollama documentation · accessed 2026-11-29</div>
+      <blockquote class="src-quote">POST https://ollama.com/api/web_search with Authorization: Bearer $OLLAMA_API_KEY and JSON body { "query": "...", "max_results": 5 } returns { "results": [{ "title", "url", "content" }] }.</blockquote>
+    </li>
+    <li id="src-4">
+      <div class="src-head"><span class="src-id">S4</span><span class="src-type">Code</span><span class="src-title">Global JWT Proxy Middleware Allowlist</span></div>
+      <div class="src-loc"><code>src/proxy.ts:34-47</code> · branch <code>develop/telegram-agent</code> @ <code>01ae903</code></div>
+      <blockquote class="src-quote"><code>if (pathname.startsWith("/api/auth/") || pathname === "/api/mcp" || pathname.startsWith("/api/mcp/")) { return NextResponse.next(); }</code></blockquote>
+    </li>
+    <li id="src-5">
+      <div class="src-head"><span class="src-id">S5</span><span class="src-type">Code</span><span class="src-title">Chat Sessions Table &amp; Persistence Helpers</span></div>
+      <div class="src-loc"><code>migrations/004_chat_sessions.sql:4-13</code> &amp; <code>src/lib/chat-db.ts:41-50, 169-195</code> · branch <code>develop/telegram-agent</code> @ <code>01ae903</code></div>
+      <blockquote class="src-quote"><code>create table if not exists chat_sessions (id text primary key, owner_id text not null default '', title text not null default 'New Chat', messages jsonb not null default '[]'::jsonb, ...);</code></blockquote>
+    </li>
+    <li id="src-6">
+      <div class="src-head"><span class="src-id">S6</span><span class="src-type">Code</span><span class="src-title">Agent Tools Non-Throwing ToolResult Contract</span></div>
+      <div class="src-loc"><code>src/lib/agent-tools.ts:8, 21-39</code> · branch <code>develop/telegram-agent</code> @ <code>01ae903</code></div>
+      <blockquote class="src-quote"><code>export type ToolResult&lt;T extends object = object&gt; = ({ success: true } &amp; T) | { success: false; error: string };</code></blockquote>
+    </li>
+    <li id="src-7">
+      <div class="src-head"><span class="src-id">S7</span><span class="src-type">Code</span><span class="src-title">Todos Data Layer &amp; Atomic Audit CTE</span></div>
+      <div class="src-loc"><code>src/lib/todos.ts:23-68</code> · branch <code>develop/telegram-agent</code> @ <code>01ae903</code></div>
+      <blockquote class="src-quote"><code>export async function listTodos(ownerId: string, { onlyOpen = false, query = "" } = {}): Promise&lt;Todo[]&gt;</code></blockquote>
+    </li>
+    <li id="src-8">
+      <div class="src-head"><span class="src-id">S8</span><span class="src-type">Code</span><span class="src-title">Existing Chat Route Audit &amp; Step Guard Pattern</span></div>
+      <div class="src-loc"><code>src/app/api/chat/route.ts:102-178</code> · branch <code>develop/telegram-agent</code> @ <code>01ae903</code></div>
+      <blockquote class="src-quote"><code>stopWhen: isStepCount(5), onFinish: async (...) =&gt; { await Promise.all([recordUsage(...), recordLlmGenerationAudit(...)]); }</code></blockquote>
+    </li>
+    <li id="src-9">
+      <div class="src-head"><span class="src-id">S9</span><span class="src-type">Test</span><span class="src-title">Existing PGlite &amp; Route Integration Test Pattern</span></div>
+      <div class="src-loc"><code>src/lib/chat-db.test.ts:18-40</code> &amp; <code>src/app/api/mcp/mcp.server.test.ts:16-55</code> · branch <code>develop/telegram-agent</code> @ <code>01ae903</code></div>
+      <blockquote class="src-quote"><code>const pg = new PGlite(); setDbForTests({ query: async (text, params) =&gt; (await pg.query(text, params)).rows, ... }); await migrate(...);</code></blockquote>
+    </li>
+    <li id="src-10">
+      <div class="src-head"><span class="src-id">S10</span><span class="src-type">Code</span><span class="src-title">Built-In Ollama Cloud Usage &amp; Balance Route</span></div>
+      <div class="src-loc"><code>src/app/api/ollama/usage/route.ts:33-58</code> · branch <code>develop/telegram-agent</code> @ <code>01ae903</code></div>
+      <blockquote class="src-quote"><code>fetch("https://ollama.com/api/balance", ...) … fetch("https://ollama.com/api/usage?range=24h", ...)</code></blockquote>
+    </li>
+    <li id="src-11">
+      <div class="src-head"><span class="src-id">S11</span><span class="src-type">Web</span><span class="src-title">Vercel Hobby Cron Jobs &amp; Project Config</span></div>
+      <div class="src-loc"><code>vercel.json:1-4</code> &amp; <code>https://vercel.com/docs/cron-jobs</code> · accessed 2026-11-29</div>
+      <blockquote class="src-quote">Vercel Hobby ($0/mo) supports up to 100 cron jobs per project, each limited to once-per-day execution; Vercel sends Authorization: Bearer &lt;CRON_SECRET&gt; when CRON_SECRET is configured.</blockquote>
+    </li>
+  </ol>
+</section>
+
+<footer class="doc-foot">Legend: <span class="tag sure">VERIFIED</span> seen directly in the cited source · <span class="tag infer">INFERRED</span> reasoned from evidence, not confirmed end-to-end · <span class="tag open">OPEN</span> unresolved, needs an answer. Press <code>/</code> to search; the ⟳ button reloads the latest version of this file.</footer>
+<!-- ===================== DOCUMENT CONTENT END ===================== -->
+</main>
+</div>
+
+<script id="haise-shell-js">
+/* ===== haise-doc shell v3.1.1 — do not edit per document ===== */
+(function(){
+  var root=document.documentElement, body=document.body;
+  var LANG=(root.lang||'en').slice(0,2).toLowerCase();
+  var I18N={
+    en:{toc:'Contents',search:'Search this document…  ( / )',none:'No matches',nav:'Show / hide contents',
+        prev:'Previous match (Shift+Enter)',next:'Next match (Enter)',citedIn:'Cited in',
+        reload:'Reload latest version (keeps your place)',
+        zoom:{hint:'Click to enlarge',zin:'Zoom in (+)',zout:'Zoom out (−)',fit:'Fit to screen (0)',one:'Actual size (1)',close:'Close (Esc)'},
+        theme:{auto:'Theme: auto',light:'Theme: light',dark:'Theme: dark'}},
+    vi:{toc:'Mục lục',search:'Tìm trong tài liệu…  ( / )',none:'Không có kết quả',nav:'Ẩn / hiện mục lục',
+        prev:'Kết quả trước (Shift+Enter)',next:'Kết quả sau (Enter)',citedIn:'Được dẫn ở',
+        reload:'Tải lại bản mới nhất (giữ vị trí đang đọc)',
+        zoom:{hint:'Nhấn để phóng to',zin:'Phóng to (+)',zout:'Thu nhỏ (−)',fit:'Vừa màn hình (0)',one:'Kích thước thật (1)',close:'Đóng (Esc)'},
+        theme:{auto:'Giao diện: tự động',light:'Giao diện: sáng',dark:'Giao diện: tối'}}
+  };
+  var T=I18N[LANG]||I18N.en;
+  var store={get:function(k){try{return localStorage.getItem(k);}catch(e){return null;}},
+             set:function(k,v){try{localStorage.setItem(k,v);}catch(e){}}};
+  var $=function(id){return document.getElementById(id);};
+  var main=$('content');
+
+  /* ---------- theme ---------- */
+  var themeBtn=$('haise-theme'), ICON={auto:'◐',light:'☀',dark:'☾'};
+  function applyTheme(t){
+    if(t==='light'||t==='dark') root.setAttribute('data-theme',t); else root.removeAttribute('data-theme');
+    themeBtn.textContent=ICON[t]; themeBtn.title=T.theme[t]; themeBtn.setAttribute('aria-label',T.theme[t]);
+  }
+  var theme=store.get('haise.theme'); if(theme!=='light'&&theme!=='dark') theme='auto';
+  applyTheme(theme);
+  themeBtn.addEventListener('click',function(){
+    theme=theme==='auto'?'light':theme==='light'?'dark':'auto';
+    store.set('haise.theme',theme); applyTheme(theme);
+  });
+
+  /* ---------- numbering + table of contents ---------- */
+  $('haise-toc-label').textContent=T.toc;
+  var toc=$('haise-toc'), ol=document.createElement('ol'), tocLinks=[], sections=[];
+  [].forEach.call(main.querySelectorAll('section'),function(sec,i){
+    var h2=sec.querySelector(':scope > h2'); if(!h2) return;
+    if(!sec.id) sec.id='s'+(i+1);
+    var n=String(sections.length+1);
+    sections.push(sec);
+    var num=document.createElement('span'); num.className='num'; num.textContent=n+'.'; h2.insertBefore(num,h2.firstChild);
+    var li=document.createElement('li'), a=mkLink('#'+sec.id,n+'.',h2);
+    a.dataset.sec=sec.id; li.appendChild(a); tocLinks.push({el:sec,a:a});
+    var subs=sec.querySelectorAll('h3');
+    if(subs.length){
+      var sub=document.createElement('ol');
+      [].forEach.call(subs,function(h3,j){
+        if(!h3.id) h3.id=sec.id+'-'+(j+1);
+        var m=n+'.'+(j+1);
+        var s=document.createElement('span'); s.className='num'; s.textContent=m; h3.insertBefore(s,h3.firstChild);
+        var sli=document.createElement('li'), sa=mkLink('#'+h3.id,m,h3);
+        sli.appendChild(sa); sub.appendChild(sli); tocLinks.push({el:h3,a:sa});
+      });
+      li.appendChild(sub);
+    }
+    ol.appendChild(li);
+  });
+  toc.appendChild(ol);
+  function mkLink(href,n,h){
+    var a=document.createElement('a'); a.href=href;
+    var s=document.createElement('span'); s.className='num'; s.textContent=n;
+    var t=document.createElement('span'); t.className='t';
+    var clone=h.cloneNode(true); var c=clone.querySelector('.num'); if(c) c.remove();
+    [].forEach.call(clone.querySelectorAll('a.cite,.tag'),function(x){x.remove();});
+    t.textContent=clone.textContent.trim();
+    var b=document.createElement('span'); b.className='badge';
+    a.appendChild(s); a.appendChild(t); a.appendChild(b);
+    a.addEventListener('click',function(){ if(isMobile()) body.classList.remove('nav-open'); });
+    return a;
+  }
+
+  /* ---------- sidebar toggle ---------- */
+  var navBtn=$('haise-nav-btn'); navBtn.title=T.nav; navBtn.setAttribute('aria-label',T.nav);
+  var mq=window.matchMedia('(max-width:960px)');
+  function isMobile(){return mq.matches;}
+  if(store.get('haise.nav')==='collapsed') body.classList.add('nav-collapsed');
+  navBtn.addEventListener('click',function(){
+    if(isMobile()){ body.classList.toggle('nav-open'); }
+    else{ body.classList.toggle('nav-collapsed'); store.set('haise.nav',body.classList.contains('nav-collapsed')?'collapsed':'open'); }
+  });
+  $('haise-backdrop').addEventListener('click',function(){body.classList.remove('nav-open');});
+
+  /* ---------- scroll spy + progress ---------- */
+  var ticking=false, prog=$('haise-progress');
+  function onScroll(){
+    ticking=false;
+    var y=window.scrollY, H=document.documentElement.scrollHeight-window.innerHeight;
+    prog.style.width=(H>0?Math.min(100,y/H*100):0)+'%';
+    var off=parseInt(getComputedStyle(root).getPropertyValue('--topbar-h'))+30, cur=null;
+    for(var i=0;i<tocLinks.length;i++){ if(tocLinks[i].el.getBoundingClientRect().top-off<=0) cur=tocLinks[i]; }
+    if(!cur&&tocLinks.length) cur=tocLinks[0];
+    tocLinks.forEach(function(t){t.a.classList.toggle('active',t===cur);});
+    if(cur&&!isMobile()){
+      var r=cur.a.getBoundingClientRect(), sb=$('haise-sidebar').getBoundingClientRect();
+      if(r.top<sb.top+20||r.bottom>sb.bottom-20) cur.a.scrollIntoView({block:'nearest'});
+    }
+  }
+  window.addEventListener('scroll',function(){ if(!ticking){ticking=true;requestAnimationFrame(onScroll);} },{passive:true});
+  onScroll();
+
+  /* ---------- citations: tooltips + back-references ---------- */
+  var back={};
+  [].forEach.call(main.querySelectorAll('a.cite'),function(a,i){
+    var id=(a.getAttribute('href')||'').replace(/^#/,''), src=document.getElementById(id);
+    if(!a.id) a.id='cite-'+(i+1);
+    if(!src){a.classList.add('broken');return;}
+    var t=src.querySelector('.src-title'); if(t) a.title=t.textContent.trim();
+    (back[id]=back[id]||[]).push(a);
+  });
+  Object.keys(back).forEach(function(id){
+    var src=document.getElementById(id), box=src.querySelector('.backrefs');
+    if(!box){box=document.createElement('div');box.className='backrefs';src.appendChild(box);}
+    box.textContent=T.citedIn+': ';
+    back[id].forEach(function(a){
+      var sec=a.closest('section'), n=sec?sec.querySelector(':scope > h2 .num'):null;
+      var l=document.createElement('a'); l.href='#'+a.id; l.textContent='↩ §'+(n?n.textContent.replace('.',''):'?');
+      var h=sec?sec.querySelector(':scope > h2'):null; if(h) l.title=h.textContent.trim();
+      box.appendChild(l);
+    });
+  });
+
+  /* ---------- search (case- and accent-insensitive) ---------- */
+  var q=$('haise-q'), countEl=$('haise-count'), hits=[], cur=-1, opened=[], timer=null;
+  q.placeholder=T.search; q.setAttribute('aria-label',T.search);
+  $('haise-prev').title=T.prev; $('haise-prev').setAttribute('aria-label',T.prev);
+  $('haise-next').title=T.next; $('haise-next').setAttribute('aria-label',T.next);
+  function foldChar(c){
+    if(c==='đ'||c==='Đ') return 'd';
+    return c.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
+  }
+  function fold(s){
+    var out='', map=[];
+    for(var i=0;i<s.length;i++){ var f=foldChar(s[i]); for(var j=0;j<f.length;j++){out+=f[j];map.push(i);} }
+    return {s:out,map:map};
+  }
+  function clear(){
+    var parents=[];
+    hits.forEach(function(m){ var p=m.parentNode; if(!p) return; p.replaceChild(document.createTextNode(m.textContent),m); if(parents.indexOf(p)<0) parents.push(p); });
+    parents.forEach(function(p){p.normalize();});
+    opened.forEach(function(d){d.open=false;}); opened=[];
+    hits=[]; cur=-1;
+    tocLinks.forEach(function(t){t.a.querySelector('.badge').textContent='';});
+  }
+  function run(noJump){
+    clear();
+    var raw=q.value.trim(); if(raw.length<2){countEl.textContent='';return;}
+    var needle=fold(raw).s, nodes=[];
+    var w=document.createTreeWalker(main,NodeFilter.SHOW_TEXT,{acceptNode:function(n){
+      if(!n.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
+      var p=n.parentNode;
+      if(p.closest('script,style,svg,.no-search,textarea')) return NodeFilter.FILTER_REJECT;
+      return NodeFilter.FILTER_ACCEPT;}});
+    while(w.nextNode()) nodes.push(w.currentNode);
+    for(var k=0;k<nodes.length&&hits.length<3000;k++){
+      var node=nodes[k], text=node.nodeValue, f=fold(text), idx=f.s.indexOf(needle);
+      if(idx<0) continue;
+      var frag=document.createDocumentFragment(), last=0;
+      while(idx>=0){
+        var a=f.map[idx], b=f.map[idx+needle.length-1]+1;
+        if(a>=last){
+          frag.appendChild(document.createTextNode(text.slice(last,a)));
+          var m=document.createElement('mark'); m.className='hit'; m.textContent=text.slice(a,b);
+          frag.appendChild(m); hits.push(m); last=b;
+        }
+        idx=f.s.indexOf(needle,idx+needle.length);
+      }
+      frag.appendChild(document.createTextNode(text.slice(last)));
+      node.parentNode.replaceChild(frag,node);
+    }
+    hits.forEach(function(m){
+      var d=m.parentNode.closest('details');
+      while(d){ if(!d.open){d.open=true;opened.push(d);} d=d.parentNode.closest('details'); }
+    });
+    tocLinks.forEach(function(t){
+      var scope=t.el.tagName==='SECTION'?t.el:null; if(!scope) return;
+      var n=scope.querySelectorAll('mark.hit').length;
+      t.a.querySelector('.badge').textContent=n?String(n):'';
+    });
+    if(!hits.length) countEl.textContent=T.none;
+    else if(noJump===true) countEl.textContent='– / '+hits.length;
+    else go(0);
+  }
+  function go(i){
+    if(!hits.length) return;
+    if(cur>=0&&hits[cur]) hits[cur].classList.remove('cur');
+    cur=(i+hits.length)%hits.length;
+    hits[cur].classList.add('cur');
+    hits[cur].scrollIntoView({block:'center',behavior:'smooth'});
+    countEl.textContent=(cur+1)+' / '+hits.length;
+  }
+  q.addEventListener('input',function(){clearTimeout(timer);timer=setTimeout(run,180);});
+  q.addEventListener('keydown',function(e){
+    if(e.key==='Enter'){e.preventDefault(); if(timer){clearTimeout(timer);timer=null;} if(!hits.length) run(); else go(cur+(e.shiftKey?-1:1));}
+    else if(e.key==='Escape'){q.value='';clear();countEl.textContent='';q.blur();}
+  });
+  $('haise-prev').addEventListener('click',function(){go(cur-1);});
+  $('haise-next').addEventListener('click',function(){go(cur+1);});
+
+  /* ---------- reload: re-read the file from disk, keep the reader's place ---------- */
+  var RK='haise.reload:'+location.pathname, reloadBtn=$('haise-reload');
+  reloadBtn.title=T.reload; reloadBtn.setAttribute('aria-label',T.reload);
+  function ss(k,v){try{if(v===undefined){var r=sessionStorage.getItem(k);sessionStorage.removeItem(k);return r;}sessionStorage.setItem(k,v);}catch(e){return null;}}
+  function reload(){
+    var anchor=null, top=0;
+    for(var i=tocLinks.length-1;i>=0;i--){ var r=tocLinks[i].el.getBoundingClientRect(); if(r.top<=window.innerHeight/3){anchor=tocLinks[i].el.id;top=r.top;break;} }
+    var open=[].map.call(main.querySelectorAll('details'),function(d){return d.open&&opened.indexOf(d)<0;});
+    ss(RK,JSON.stringify({y:window.scrollY,anchor:anchor,top:top,q:q.value,open:open}));
+    location.reload();
+  }
+  reloadBtn.addEventListener('click',reload);
+  (function restore(){
+    var s=ss(RK); if(!s) return;
+    try{s=JSON.parse(s);}catch(e){return;}
+    if('scrollRestoration' in history) history.scrollRestoration='manual';
+    var ds=main.querySelectorAll('details');
+    (s.open||[]).forEach(function(o,i){ if(o&&ds[i]) ds[i].open=true; });
+    if(s.q){q.value=s.q; run(true);}
+    var el=s.anchor&&document.getElementById(s.anchor);
+    var y=el?el.getBoundingClientRect().top+window.scrollY-s.top:s.y;
+    root.style.scrollBehavior='auto'; window.scrollTo(0,y); root.style.scrollBehavior='';
+    onScroll();
+  })();
+  /* ---------- zoom: click a figure image or diagram to view it large (vector stays sharp) ---------- */
+  (function zoom(){
+    var items=[].slice.call(main.querySelectorAll('figure.fig img, figure.fig svg')).filter(function(el){
+      return !el.closest('[data-nozoom]') && !(el.tagName.toLowerCase()==='svg' && el.parentElement.closest('svg'));
+    });
+    if(!items.length) return;
+    var Z=T.zoom, ov=document.createElement('div');
+    ov.className='zoom-ov'; ov.setAttribute('role','dialog'); ov.setAttribute('aria-modal','true');
+    ov.innerHTML='<div class="zoom-bar"><span class="zoom-pct"></span>'+
+      '<button class="iconbtn" type="button" data-z="out">−</button><button class="iconbtn" type="button" data-z="fit">⤢</button>'+
+      '<button class="iconbtn" type="button" data-z="one">1:1</button><button class="iconbtn" type="button" data-z="in">+</button>'+
+      '<button class="iconbtn" type="button" data-z="close">✕</button></div><div class="zoom-cap"></div>';
+    body.appendChild(ov);
+    var bar=ov.querySelector('.zoom-bar'), cap=ov.querySelector('.zoom-cap'), pct=ov.querySelector('.zoom-pct');
+    var TT={out:Z.zout,fit:Z.fit,one:Z.one,'in':Z.zin,close:Z.close};
+    [].forEach.call(bar.querySelectorAll('button'),function(b){b.title=TT[b.dataset.z];b.setAttribute('aria-label',TT[b.dataset.z]);});
+    var node=null,isSvg=false,w=1,h=1,s=1,fit=1,x=0,y=0,idx=-1,lastFocus=null,pts={},moved=false;
+    function dims(el){
+      if(el.tagName.toLowerCase()==='svg'){var vb=el.viewBox&&el.viewBox.baseVal; if(vb&&vb.width) return [vb.width,vb.height];}
+      else if(el.naturalWidth) return [el.naturalWidth,el.naturalHeight];
+      var r=el.getBoundingClientRect(); return [r.width||1,r.height||1];
+    }
+    function vw(){return ov.clientWidth;} function vh(){return ov.clientHeight;}
+    function lim(){var b=Math.max(fit,1); return [fit*0.5, b*(isSvg?10:4)];}
+    function render(){
+      node.style.width=(w*s)+'px'; node.style.height=(h*s)+'px';
+      node.style.transform='translate('+Math.round(x)+'px,'+Math.round(y)+'px)';
+      pct.textContent=Math.round(s*100)+'%';
+    }
+    function setScale(ns,cx,cy){
+      var l=lim(); ns=Math.min(l[1],Math.max(l[0],ns));
+      if(cx===undefined){cx=vw()/2;cy=vh()/2;}
+      x=cx-(cx-x)*ns/s; y=cy-(cy-y)*ns/s; s=ns; render();
+    }
+    function toFit(){
+      var top=60, bottom=(cap.textContent?cap.offsetHeight+24:16), room=vh()-top-bottom;
+      fit=Math.min((vw()-32)/w,room/h);
+      s=fit; x=(vw()-w*s)/2; y=top+(room-h*s)/2; render();
+    }
+    function open(i){
+      idx=(i+items.length)%items.length;
+      var src=items[idx]; isSvg=src.tagName.toLowerCase()==='svg';
+      if(node) node.remove();
+      node=src.cloneNode(true); node.removeAttribute('id'); node.removeAttribute('tabindex');
+      node.classList.remove('zoomable'); node.removeAttribute('style'); node.classList.add('zoom-item');
+      if(isSvg){node.removeAttribute('width');node.removeAttribute('height');node.setAttribute('preserveAspectRatio','xMidYMid meet');}
+      var d=dims(src); w=d[0]; h=d[1];
+      ov.insertBefore(node,bar);
+      var fig=src.closest('figure'), fc=fig&&fig.querySelector(':scope > figcaption');
+      var label=src.getAttribute('alt')||src.getAttribute('aria-label')||'';
+      cap.innerHTML='';
+      if(items.length>1){var n=document.createElement('b');n.textContent=(idx+1)+' / '+items.length+'  ';cap.appendChild(n);}
+      cap.appendChild(document.createTextNode([label,fc?fc.textContent.trim():''].filter(Boolean).join(' — ')));
+      if(!ov.classList.contains('on')){lastFocus=document.activeElement; ov.classList.add('on'); body.style.overflow='hidden';}
+      toFit(); bar.querySelector('[data-z="close"]').focus();
+    }
+    function close(){
+      ov.classList.remove('on'); body.style.overflow=''; pts={};
+      if(node){node.remove();node=null;} if(lastFocus&&lastFocus.focus) lastFocus.focus();
+    }
+    function act(z){
+      if(z==='close') close(); else if(z==='fit') toFit(); else if(z==='one') setScale(1);
+      else if(z==='in') setScale(s*1.4); else if(z==='out') setScale(s/1.4);
+    }
+    items.forEach(function(el,i){
+      el.classList.add('zoomable'); el.setAttribute('tabindex','0');
+      if(el.tagName.toLowerCase()==='img') el.title=Z.hint;
+      el.addEventListener('click',function(e){ if(e.target.closest&&e.target.closest('a')) return; open(i); });
+      el.addEventListener('keydown',function(e){ if(e.key==='Enter'||e.key===' '){e.preventDefault();open(i);} });
+    });
+    bar.addEventListener('click',function(e){var b=e.target.closest('button'); if(b) act(b.dataset.z);});
+    ov.addEventListener('wheel',function(e){
+      e.preventDefault(); setScale(s*Math.exp(-e.deltaY*(e.ctrlKey?0.01:0.0015)),e.clientX,e.clientY);
+    },{passive:false});
+    ov.addEventListener('pointerdown',function(e){
+      if(e.target.closest('.zoom-bar')) return;
+      try{ov.setPointerCapture(e.pointerId);}catch(_){}
+      pts[e.pointerId]={x:e.clientX,y:e.clientY,t:e.target}; if(Object.keys(pts).length===1) moved=false;
+      ov.classList.add('drag');
+    });
+    ov.addEventListener('pointermove',function(e){
+      var p=pts[e.pointerId]; if(!p) return;
+      var ids=Object.keys(pts);
+      if(ids.length===1){
+        var dx=e.clientX-p.x, dy=e.clientY-p.y; if(Math.abs(dx)+Math.abs(dy)>2) moved=true;
+        x+=dx; y+=dy; p.x=e.clientX; p.y=e.clientY; render();
+      }else if(ids.length===2){
+        var o=pts[ids[0]===String(e.pointerId)?ids[1]:ids[0]];
+        var d0=Math.hypot(p.x-o.x,p.y-o.y); p.x=e.clientX; p.y=e.clientY;
+        var d1=Math.hypot(p.x-o.x,p.y-o.y); moved=true;
+        if(d0>0) setScale(s*d1/d0,(p.x+o.x)/2,(p.y+o.y)/2);
+      }
+    });
+    function up(e){
+      var p=pts[e.pointerId]; delete pts[e.pointerId];
+      if(!Object.keys(pts).length){ ov.classList.remove('drag'); if(e.type==='pointerup'&&!moved&&p&&p.t===ov) close(); }
+    }
+    ov.addEventListener('pointerup',up); ov.addEventListener('pointercancel',up);
+    ov.addEventListener('dblclick',function(e){
+      if(!node||!node.contains(e.target)) return;
+      if(s>fit*1.05) toFit(); else setScale(isSvg?fit*2.5:Math.max(1,fit*2),e.clientX,e.clientY);
+    });
+    document.addEventListener('keydown',function(e){
+      if(!ov.classList.contains('on')) return;
+      var k=e.key, map={'Escape':'close','+':'in','=':'in','-':'out','_':'out','0':'fit','1':'one'};
+      if(map[k]) act(map[k]);
+      else if(k==='ArrowRight') open(idx+1);
+      else if(k==='ArrowLeft') open(idx-1);
+      else if(k==='Tab'){ /* keep focus inside the viewer */
+        var bs=bar.querySelectorAll('button'), f=bs[0], l=bs[bs.length-1];
+        if(e.shiftKey&&document.activeElement===f){l.focus();} else if(!e.shiftKey&&document.activeElement===l){f.focus();} else return;
+      } else return;
+      e.preventDefault(); e.stopImmediatePropagation();
+    },true);
+    window.addEventListener('resize',function(){ if(ov.classList.contains('on')) toFit(); });
+  })();
+
+  /* ---------- phase focus: hover anything with data-phase to light up the same phase everywhere; tap/click pins it ---------- */
+  (function phases(){
+    var els=[].slice.call(main.querySelectorAll('[data-phase]'));
+    if(!els.length) return;
+    var pinned=null;
+    function focus(p){
+      body.classList.toggle('focus-on',!!p);
+      els.forEach(function(el){el.classList.toggle('on',!!p&&el.getAttribute('data-phase')===p);});
+    }
+    els.forEach(function(el){
+      var p=el.getAttribute('data-phase');
+      el.addEventListener('mouseenter',function(){focus(p);});
+      el.addEventListener('mouseleave',function(){focus(pinned);});
+      if(!el.closest('svg')){ /* clicks inside diagrams stay with the zoom viewer */
+        el.addEventListener('click',function(e){
+          if(e.target.closest('a,button,summary,input,code')) return;
+          e.stopPropagation(); pinned=pinned===p?null:p; focus(pinned);
+        });
+      }
+    });
+    document.addEventListener('keydown',function(e){
+      if(e.key==='Escape'&&pinned&&!document.querySelector('.zoom-ov.on')){pinned=null;focus(null);}
+    });
+  })();
+
+  document.addEventListener('keydown',function(e){
+    var tag=(e.target.tagName||'').toLowerCase(), typing=tag==='input'||tag==='textarea'||e.target.isContentEditable;
+    if((e.key==='/'&&!typing)||((e.ctrlKey||e.metaKey)&&(e.key==='k'||e.key==='K'))){e.preventDefault();q.focus();q.select();}
+  });
+})();
+</script>
+</body>
+</html>
