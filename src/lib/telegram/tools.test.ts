@@ -54,9 +54,9 @@ describe("Telegram repo & daily tools (PGlite)", () => {
     else process.env.OLLAMA_API_KEY = prevOllamaKey;
   });
 
-  it("5. applies migration 012_telegram_agent.sql cleanly on fresh PGlite", async () => {
+  it("5. applies migration 013_telegram_agent.sql cleanly on fresh PGlite", async () => {
     const { pg, applied } = await setupPglite();
-    assert.ok(applied.includes("012_telegram_agent"));
+    assert.ok(applied.includes("013_telegram_agent"));
 
     const tables = await pg.query(
       `select table_name from information_schema.tables

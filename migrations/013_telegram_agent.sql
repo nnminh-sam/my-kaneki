@@ -1,4 +1,4 @@
--- Migration 012: Telegram agent links, webhook idempotency, and native calendar events
+-- Migration 013: Telegram agent links, webhook idempotency, and native calendar events
 create table if not exists telegram_links (
   owner_id text primary key default '',
   telegram_user_id bigint not null unique,

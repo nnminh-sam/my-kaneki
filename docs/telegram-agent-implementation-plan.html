@@ -359,7 +359,7 @@ footer.doc-foot{color:var(--muted);font-size:.8rem;margin-top:56px;padding-top:1
     <p class="cap">Live task status table for branch <code>develop/telegram-agent</code> (updated in place as each task is coded and verified; press ⟳ to reload)</p>
     <table>
       <tr><th>ID</th><th>Phase</th><th>Task</th><th>Target File(s)</th><th>Verification</th><th>Status</th></tr>
-      <tr><td><code>T01</code></td><td><span class="chip p1">P1 · DB</span></td><td>Create migration <code>012_telegram_agent.sql</code> (<code>telegram_links</code>, <code>telegram_processed_updates</code>, <code>calendar_events</code>)</td><td><code>migrations/012_telegram_agent.sql</code></td><td>PGlite migration test</td><td><span class="chip p5">Done</span></td></tr>
+      <tr><td><code>T01</code></td><td><span class="chip p1">P1 · DB</span></td><td>Create migration <code>013_telegram_agent.sql</code> (<code>telegram_links</code>, <code>telegram_processed_updates</code>, <code>calendar_events</code>)</td><td><code>migrations/013_telegram_agent.sql</code></td><td>PGlite migration test</td><td><span class="chip p5">Done</span></td></tr>
       <tr><td><code>T02</code></td><td><span class="chip p1">P1 · DB</span></td><td>Build Neon repository helpers for link lookup, <code>update_id</code> dedupe, and calendar event CRUD</td><td><code>src/lib/telegram/repo.ts</code></td><td><code>tools.test.ts</code> (PGlite)</td><td><span class="chip p5">Done</span></td></tr>
       <tr><td><code>T03</code></td><td><span class="chip p2">P2 · Client</span></td><td>Build zero-dependency Telegram HTTP client (<code>sendMessage</code>, HTML sanitizer, 3,800-char chunker, 400 plain-text fallback)</td><td><code>src/lib/telegram/client.ts</code></td><td><code>client.test.ts</code></td><td><span class="chip p5">Done</span></td></tr>
       <tr><td><code>T04</code></td><td><span class="chip p3">P3 · Tools</span></td><td>Implement <code>calendar_list</code>, <code>calendar_add</code>, <code>todos_list</code>, and <code>ollama_web_search</code> (News + Finance via <code>ollama.com/api/web_search</code>)</td><td><code>src/lib/telegram/tools.ts</code></td><td><code>tools.test.ts</code></td><td><span class="chip p5">Done</span></td></tr>
@@ -451,7 +451,7 @@ footer.doc-foot{color:var(--muted);font-size:.8rem;margin-top:56px;padding-top:1
       <!-- Bottom-center + right: DB & Repo (P1) -->
       <g data-phase="db">
         <rect x="300" y="232" width="580" height="114" rx="10" fill="var(--p1-soft)" stroke="var(--p1)" stroke-width="1.5"/>
-        <text x="590" y="256" text-anchor="middle" font-size="13" font-weight="600" fill="var(--ink)">Neon PostgreSQL · migrations/012_telegram_agent.sql + repo.ts (P1)</text>
+        <text x="590" y="256" text-anchor="middle" font-size="13" font-weight="600" fill="var(--ink)">Neon PostgreSQL · migrations/013_telegram_agent.sql + repo.ts (P1)</text>
         <rect x="318" y="270" width="168" height="60" rx="8" fill="var(--panel)" stroke="var(--p1)"/>
         <text x="402" y="294" text-anchor="middle" font-size="12" font-weight="600" fill="var(--ink)">telegram_links</text>
         <text x="402" y="313" text-anchor="middle" font-size="11" fill="var(--muted)">owner · chat · tz · model</text>
@@ -473,13 +473,13 @@ footer.doc-foot{color:var(--muted);font-size:.8rem;margin-top:56px;padding-top:1
   <h2>Detailed Coding Plan (Modules, Contracts &amp; SQL)</h2>
   <p>Each module is small, pure where possible, and accepts injectable dependencies (<code>fetchImpl</code>, <code>generateTextImpl</code>) so every unit test runs offline in milliseconds against PGlite <a class="cite" href="#src-9">S9</a>.</p>
 
-  <h3 id="code-db">P1 · Migration <code>012_telegram_agent.sql</code> &amp; Neon Repo (<code>T01</code>, <code>T02</code>)</h3>
+  <h3 id="code-db">P1 · Migration <code>013_telegram_agent.sql</code> &amp; Neon Repo (<code>T01</code>, <code>T02</code>)</h3>
   <p>Store calendar events directly in Neon alongside <code>telegram_links</code> and <code>telegram_processed_updates</code> so the agent requires zero Google OAuth credentials. All tables scope rows by <code>owner_id</code> using the exact pattern established in migrations <code>004</code> and <code>011</code> <a class="cite" href="#src-5">S5</a>.</p>
 
   <details class="more">
-    <summary>Full SQL blueprint for <code>migrations/012_telegram_agent.sql</code></summary>
+    <summary>Full SQL blueprint for <code>migrations/013_telegram_agent.sql</code></summary>
     <div class="body">
-<pre><code>-- Migration 012: Telegram agent links, webhook idempotency, and native calendar events
+<pre><code>-- Migration 013: Telegram agent links, webhook idempotency, and native calendar events
 create table if not exists telegram_links (
   owner_id text primary key default '',
   telegram_user_id bigint not null unique,
@@ -595,7 +595,7 @@ create index if not exists calendar_events_owner_time_idx
         <rect x="240" y="18" width="198" height="72" rx="9" fill="var(--p6-soft)" stroke="var(--p6)" stroke-width="1.5"/>
         <text x="339" y="42" text-anchor="middle" font-size="12" font-weight="600" fill="var(--ink)">tools.test.ts</text>
         <text x="339" y="61" text-anchor="middle" font-size="11" fill="var(--muted)">6 PGlite + mock-fetch tests</text>
-        <text x="339" y="78" text-anchor="middle" font-size="11" fill="var(--p6)">012 SQL · calendar · search</text>
+        <text x="339" y="78" text-anchor="middle" font-size="11" fill="var(--p6)">013 SQL · calendar · search</text>
 
         <rect x="460" y="18" width="198" height="72" rx="9" fill="var(--p6-soft)" stroke="var(--p6)" stroke-width="1.5"/>
         <text x="559" y="42" text-anchor="middle" font-size="12" font-weight="600" fill="var(--ink)">webhook/route.test.ts</text>
@@ -643,7 +643,7 @@ create index if not exists calendar_events_owner_time_idx
     <table>
       <tr><th>Test File</th><th>Test Cases to Implement</th><th>Pass Criteria</th></tr>
       <tr><td><code>src/lib/telegram/client.test.ts</code></td><td>1. Escapes <code>&amp; &lt; &gt;</code> while preserving <code>**bold**</code> / <code>`code`</code>.<br>2. Splits 8,500-char reply into ≤ 3,800-char chunks on newline boundaries.<br>3. Sends <code>parse_mode: "HTML"</code> with Bearer token path.<br>4. Retries once in plain text when Telegram returns HTTP 400.</td><td>All 4 pass with zero real HTTP calls.</td></tr>
-      <tr><td><code>src/lib/telegram/tools.test.ts</code></td><td>5. Applies migration <code>012_telegram_agent.sql</code> cleanly on fresh PGlite.<br>6. <code>claimUpdateId()</code> returns <code>true</code> once and <code>false</code> on duplicate retry.<br>7. <code>calendar_add</code> + <code>calendar_list</code> enforce <code>owner_id</code> isolation &amp; date filtering.<br>8. <code>ollama_web_search</code> posts to <code>https://ollama.com/api/web_search</code> with Bearer key from <code>user_ai_configs</code>.<br>9. <code>ollama_web_search</code> returns <code>{ success: false, error }</code> (never throws) on missing key, 500, or timeout.<br>10. <code>readOnly: true</code> omits <code>calendar_add</code>, <code>addTodo</code>, and <code>updateNote</code>.</td><td>All 6 pass against PGlite; verified non-throwing <code>ToolResult</code>.</td></tr>
+      <tr><td><code>src/lib/telegram/tools.test.ts</code></td><td>5. Applies migration <code>013_telegram_agent.sql</code> cleanly on fresh PGlite.<br>6. <code>claimUpdateId()</code> returns <code>true</code> once and <code>false</code> on duplicate retry.<br>7. <code>calendar_add</code> + <code>calendar_list</code> enforce <code>owner_id</code> isolation &amp; date filtering.<br>8. <code>ollama_web_search</code> posts to <code>https://ollama.com/api/web_search</code> with Bearer key from <code>user_ai_configs</code>.<br>9. <code>ollama_web_search</code> returns <code>{ success: false, error }</code> (never throws) on missing key, 500, or timeout.<br>10. <code>readOnly: true</code> omits <code>calendar_add</code>, <code>addTodo</code>, and <code>updateNote</code>.</td><td>All 6 pass against PGlite; verified non-throwing <code>ToolResult</code>.</td></tr>
       <tr><td><code>src/app/api/telegram/webhook/route.test.ts</code></td><td>11. <code>proxy()</code> allows <code>/api/telegram/webhook</code> without JWT cookie.<br>12. Missing or wrong <code>X-Telegram-Bot-Api-Secret-Token</code> returns HTTP <code>401</code>.<br>13. Non-allowlisted <code>from.id</code> returns HTTP <code>200</code> without invoking agent or sending reply.<br>14. Valid message persists turns in <code>chat_sessions</code> (<code>tg-&lt;chat_id&gt;</code>), writes <code>audit_log</code>, and sends Telegram reply.<br>15. Duplicate <code>update_id</code> skips second agent execution; <code>/reset</code> clears session; <code>/model</code> updates <code>telegram_links.ollama_model</code>.</td><td>All 5 pass; session &amp; audit rows verified in PGlite.</td></tr>
       <tr><td><code>src/app/api/cron/daily-brief/route.test.ts</code></td><td>16. <code>proxy()</code> allows <code>/api/cron/daily-brief</code> without JWT cookie; missing/invalid <code>CRON_SECRET</code> returns HTTP <code>401</code>.<br>17. Valid Bearer token runs brief for enabled links using read-only tools only and sends message.<br>18. Disabled link (<code>daily_brief_enabled = false</code>) is skipped cleanly.</td><td>All 3 pass; zero write tools exposed to cron run.</td></tr>
     </table>
@@ -660,7 +660,7 @@ create index if not exists calendar_events_owner_time_idx
       <div class="ex"><span class="k">Command</span><code>node --import tsx --test "src/lib/telegram/**/*.test.ts" "src/app/api/telegram/**/*.test.ts" "src/app/api/cron/**/*.test.ts"</code></div>
     </li>
     <li class="p6" data-phase="verify"><strong>Run the full repository test suite</strong><span class="chip p6">No regressions</span>
-      <p>Confirms migration <code>012_telegram_agent.sql</code> and the <code>src/proxy.ts</code> update do not break any existing Auth, Chat, LMS, or MCP test <a class="cite" href="#src-2">S2</a>.</p>
+      <p>Confirms migration <code>013_telegram_agent.sql</code> and the <code>src/proxy.ts</code> update do not break any existing Auth, Chat, LMS, or MCP test <a class="cite" href="#src-2">S2</a>.</p>
       <div class="ex"><span class="k">Command</span><code>npm run test</code></div>
     </li>
     <li class="p6" data-phase="verify"><strong>Run TypeScript typecheck &amp; ESLint</strong><span class="chip p6">Static checks</span>
@@ -698,7 +698,7 @@ create index if not exists calendar_events_owner_time_idx
     <li class="p2" data-phase="client"><strong>Step 1 · Create Telegram bot &amp; secrets</strong>
       <p>Open <code>@BotFather</code> → run <code>/newbot</code> → save the token. Open <code>@userinfobot</code> → note your numeric <code>Id</code>. Generate <code>TELEGRAM_WEBHOOK_SECRET</code> and <code>CRON_SECRET</code> locally with <code>openssl rand -hex 32</code>.</p>
     </li>
-    <li class="p1" data-phase="db"><strong>Step 2 · Run migration 012 &amp; seed your link row on Neon</strong>
+    <li class="p1" data-phase="db"><strong>Step 2 · Run migration 013 &amp; seed your link row on Neon</strong>
       <p>Point <code>.env.local</code> (or Neon SQL Editor) at your production database, run <code>npm run db:migrate</code>, and insert your single row in <code>telegram_links</code> mapping your Telegram numeric ID to your <code>users.id</code> (e.g. <code>'U-1'</code>).</p>
       <div class="ex"><span class="k">Migrate</span><code>npm run db:smoke &amp;&amp; npm run db:migrate</code></div>
     </li>
