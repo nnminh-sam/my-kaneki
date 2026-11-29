@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -14,6 +14,7 @@ import {
   LayoutDashboard,
   LogIn,
   LogOut,
+  RefreshCw,
   Rocket,
   Settings,
   ShieldCheck,
@@ -133,34 +134,32 @@ export function Sidebar({
     Record<string, VercelDeploymentState>
   >({});
   const [buildingCount, setBuildingCount] = useState(0);
+  const [loadingStatuses, setLoadingStatuses] = useState(false);
 
-  useEffect(() => {
-    let active = true;
-    const loadVercelStatuses = async () => {
-      try {
-        const res = await fetch("/api/vercel/deployments?limit=25", {
-          cache: "no-store",
-        });
-        if (!res.ok) return;
-        const json = (await res.json()) as VercelDeploymentsApiResponse;
-        if (!active || !json.data) return;
-        const nextMap: Record<string, VercelDeploymentState> = {};
-        for (const [appId, info] of Object.entries(
-          json.data.externalAppStatuses,
-        )) {
-          nextMap[appId] = info.state;
-        }
-        setAppStatuses(nextMap);
-        setBuildingCount(json.data.counts.building + json.data.counts.queued);
-      } catch {}
-    };
-    void loadVercelStatuses();
-    const timer = setInterval(() => void loadVercelStatuses(), 30_000);
-    return () => {
-      active = false;
-      clearInterval(timer);
-    };
-  }, []);
+  const loadVercelStatuses = useCallback(async () => {
+    if (loadingStatuses) return;
+    setLoadingStatuses(true);
+    try {
+      const res = await fetch("/api/vercel/deployments?limit=25", {
+        cache: "no-store",
+      });
+      if (!res.ok) return;
+      const json = (await res.json()) as VercelDeploymentsApiResponse;
+      if (!json.data) return;
+      const nextMap: Record<string, VercelDeploymentState> = {};
+      for (const [appId, info] of Object.entries(
+        json.data.externalAppStatuses,
+      )) {
+        nextMap[appId] = info.state;
+      }
+      setAppStatuses(nextMap);
+      setBuildingCount(json.data.counts.building + json.data.counts.queued);
+    } catch {
+      // Ignore transient network errors on manual status check
+    } finally {
+      setLoadingStatuses(false);
+    }
+  }, [loadingStatuses]);
 
   return (
     <>
@@ -314,6 +313,40 @@ export function Sidebar({
 
             {/* Connected External Apps */}
             <div>
+              {collapsed ? (
+                <div className="mb-1 flex justify-center">
+                  <button
+                    type="button"
+                    onClick={() => void loadVercelStatuses()}
+                    disabled={loadingStatuses}
+                    title="Check deployment status"
+                    aria-label="Check deployment status"
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-subtle hover:text-fg disabled:opacity-50 cursor-pointer"
+                  >
+                    <RefreshCw
+                      className={`h-3.5 w-3.5 ${loadingStatuses ? "animate-spin text-accent" : ""}`}
+                    />
+                  </button>
+                </div>
+              ) : (
+                <div className="mb-1 flex items-center justify-between px-2.5">
+                  <span className="text-[11px] font-medium uppercase tracking-wider text-muted/80">
+                    Connected Apps
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void loadVercelStatuses()}
+                    disabled={loadingStatuses}
+                    title="Check deployment status"
+                    aria-label="Check deployment status"
+                    className="inline-flex h-6 w-6 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface-subtle hover:text-fg disabled:opacity-50 cursor-pointer"
+                  >
+                    <RefreshCw
+                      className={`h-3 w-3 ${loadingStatuses ? "animate-spin text-accent" : ""}`}
+                    />
+                  </button>
+                </div>
+              )}
               <nav
                 aria-label="Connected external applications"
                 className="space-y-0.5"
